@@ -1,20 +1,35 @@
 # StudyFlow Web (`apps/web`)
 
-> **Status:** Planned — Phase 1. This directory is a placeholder; no Next.js project or dependencies have been initialized yet.
+> **Status:** Implemented (Phase 1) — Next.js App Router shell with account, workspace, collection, and Markdown note flows.
 
-## Target Stack
+## Stack
 
-- Next.js (App Router) + TypeScript
-- Shared UI primitives from `packages/ui`
-- API client from `packages/sdk` (generated types from `packages/contracts`)
-- Shared tooling from the root pnpm workspace (`tsconfig.base.json`, ESLint, Prettier)
+- Next.js 16 (App Router) + React 19 + TypeScript
+- Shared primitives and tokens from `@studyflow/ui`
+- Typed API client from `@studyflow/sdk` (types generated from `@studyflow/contracts`)
+- Markdown preview with `react-markdown`
 
-## Planned Responsibilities
+## Routes
 
-- Learning workspace shell and navigation
-- Knowledge editor (Markdown/MDX notes and documents)
-- RAG chat with citations and agent run streaming UI
-- Study plans, review queues, and progress dashboards
-- Settings, workspace management, and authentication flows
+| Route                       | Purpose                                                             |
+| --------------------------- | ------------------------------------------------------------------- |
+| `/login`                    | Sign in / create account                                            |
+| `/workspaces`               | List and create workspaces                                          |
+| `/workspaces/[workspaceId]` | Collection index, note list, Markdown editor + preview, note delete |
 
-Development setup will be documented here and in [../../docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md) when Phase 1 begins.
+## Commands
+
+```bash
+pnpm run build:packages        # build contracts, sdk, ui first
+pnpm --filter @studyflow/web dev     # http://localhost:3000
+pnpm --filter @studyflow/web build
+pnpm --filter @studyflow/web typecheck
+```
+
+`NEXT_PUBLIC_API_URL` overrides the API origin (default `http://localhost:3001`). Authentication uses the httpOnly session cookie set by the API.
+
+## Planned
+
+- RAG chat with citations and agent run streaming UI (Phase 3)
+- Study plans, review queues, and progress dashboards (Phase 4)
+- Richer editor, workspace member management, and settings

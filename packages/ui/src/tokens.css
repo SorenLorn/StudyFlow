@@ -1,0 +1,84 @@
+/*
+ * StudyFlow design tokens — "ink on cool paper".
+ *
+ * Palette: cool blue-white paper, navy ink, cobalt accent, marker-yellow
+ * highlight. Typography pairs a quiet UI sans, a serif reading face for note
+ * content, and monospace for metadata (versions, timestamps, shortcuts).
+ *
+ * This file also carries the small set of interaction states (hover, focus)
+ * that cannot be expressed with inline styles in the React primitives.
+ */
+:root {
+  /* Color */
+  --sf-color-ink: #1b2a4a;
+  --sf-color-ink-soft: #48566f;
+  --sf-color-ink-faint: #7c879b;
+  --sf-color-paper: #f3f6fb;
+  --sf-color-surface: #ffffff;
+  --sf-color-rule: #d8e0ee;
+  --sf-color-rule-strong: #b9c5da;
+  --sf-color-cobalt: #2743c7;
+  --sf-color-cobalt-strong: #1c3299;
+  --sf-color-cobalt-soft: #e7ecfb;
+  --sf-color-marker: #f5e252;
+  --sf-color-marker-soft: #fbf4b6;
+  --sf-color-teal: #0e7c66;
+  --sf-color-teal-soft: #e2f4ef;
+  --sf-color-danger: #b42318;
+  --sf-color-danger-strong: #961b12;
+  --sf-color-danger-soft: #fdecea;
+
+  /* Typography */
+  --sf-font-ui: 'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --sf-font-reading: Charter, 'Bitstream Charter', 'Sitka Text', Cambria, Georgia, serif;
+  --sf-font-mono:
+    ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+  /* Shape and depth */
+  --sf-radius-sm: 4px;
+  --sf-radius-md: 8px;
+  --sf-radius-lg: 12px;
+  --sf-shadow-card: 0 1px 0 rgba(27, 42, 74, 0.05), 0 10px 28px -16px rgba(27, 42, 74, 0.25);
+}
+
+/* Primitive interaction states */
+[data-sf-button] {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
+}
+[data-sf-button]:active:not(:disabled) {
+  transform: translateY(1px);
+}
+[data-sf-button][data-variant='primary']:hover:not(:disabled) {
+  background: var(--sf-color-cobalt-strong);
+}
+[data-sf-button][data-variant='secondary']:hover:not(:disabled) {
+  border-color: var(--sf-color-rule-strong);
+  background: var(--sf-color-paper);
+}
+[data-sf-button][data-variant='ghost']:hover:not(:disabled) {
+  background: var(--sf-color-cobalt-soft);
+}
+[data-sf-button][data-variant='danger']:hover:not(:disabled) {
+  background: var(--sf-color-danger-strong);
+}
+[data-sf-button]:focus-visible,
+[data-sf-control]:focus-visible {
+  outline: 2px solid var(--sf-color-cobalt);
+  outline-offset: 2px;
+}
+[data-sf-control]:focus {
+  box-shadow: 0 0 0 3px var(--sf-color-cobalt-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-sf-button] {
+    transition: none;
+  }
+  [data-sf-button]:active:not(:disabled) {
+    transform: none;
+  }
+}

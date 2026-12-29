@@ -87,10 +87,23 @@ for (const base of workspaceDirs) {
   }
 }
 
+// Map workspace package names (for example `@studyflow/contracts`) to their
+// repository paths so dependency rules can be compared against paths.
+const packageNameToRel = new Map();
+for (const { rel, pkg } of manifests) {
+  if (typeof pkg.name === 'string' && pkg.name.length > 0) {
+    packageNameToRel.set(pkg.name, rel);
+  }
+}
+
 function workspaceDeps(pkg) {
   return Object.entries({ ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) })
     .filter(([, version]) => String(version).startsWith('workspace:'))
     .map(([name]) => name);
+}
+
+function resolveDepPath(dep) {
+  return packageNameToRel.get(dep) ?? dep;
 }
 
 const forbidden = {
@@ -98,31 +111,42 @@ const forbidden = {
   'apps/desktop': ['services/api', 'services/ai'],
   'apps/mobile': ['services/api', 'services/ai', 'packages/ui'],
   'packages/contracts': ['apps/web', 'apps/desktop', 'apps/mobile', 'services/api', 'services/ai'],
-  'packages/sdk': ['apps/web', 'apps/desktop', 'apps/mobile', 'services/api', 'services/ai'],
+  'packages/sdk': [
+    'apps/web',
+    'apps/desktop',
+    'apps/mobile',
+    'services/api',
+    'services/ai',
+    'packages/ui',
+  ],
   'packages/ui': ['apps/web', 'apps/desktop', 'apps/mobile', 'services/api', 'services/ai'],
   'services/api': ['apps/web', 'apps/desktop', 'apps/mobile', 'packages/ui', 'services/ai'],
 };
 
 for (const { rel, pkg } of manifests) {
   const deps = workspaceDeps(pkg);
-  for (const dep of deps) {
-    if (forbidden[rel]?.includes(dep)) {
-      errors.push(`Boundary violation: ${rel} must not depend on ${dep}`);
+  const depPaths = deps.map(resolveDepPath);
+  for (const depPath of depPaths) {
+    if (forbidden[rel]?.includes(depPath)) {
+      errors.push(`Boundary violation: ${rel} must not depend on ${depPath}`);
+    }
+    if (rel.startsWith('packages/') && depPath.startsWith('apps/')) {
+      errors.push(`Boundary violation: ${rel} must not depend on an app package (${depPath})`);
+    }
+    if (rel.startsWith('packages/') && depPath.startsWith('services/')) {
+      errors.push(`Boundary violation: ${rel} must not depend on a service package (${depPath})`);
     }
   }
   // apps must not depend on apps; packages must not depend on apps.
-  if (rel.startsWith('packages/') && deps.some((d) => d.startsWith('apps/'))) {
-    errors.push(`Boundary violation: ${rel} must not depend on an app package`);
-  }
-  if (rel.startsWith('services/api') && deps.some((d) => d.startsWith('apps/'))) {
+  if (rel.startsWith('services/api') && depPaths.some((d) => d.startsWith('apps/'))) {
     errors.push(`Boundary violation: ${rel} must not depend on an app package`);
   }
   // services/api may depend on packages/contracts and packages/sdk only.
   if (rel === 'services/api') {
-    for (const dep of deps) {
-      if (!dep.startsWith('packages/contracts') && !dep.startsWith('packages/sdk')) {
+    for (const depPath of depPaths) {
+      if (depPath !== 'packages/contracts' && depPath !== 'packages/sdk') {
         errors.push(
-          `Boundary violation: services/api may only depend on packages/contracts or packages/sdk (found ${dep})`
+          `Boundary violation: services/api may only depend on packages/contracts or packages/sdk (found ${depPath})`
         );
       }
     }

@@ -1,6 +1,6 @@
 # StudyFlow Roadmap
 
-> **Current phase:** Phase 0.2 — Engineering Infrastructure & Architecture Readiness.
+> **Current phase:** Phase 1 — Workspace Foundation and Web MVP (implemented and verified locally; CI test wiring pending).
 > **Legend:** `Done` = present in the repository and verified; `In progress` = actively being prepared; `Planned` = not started; `Not verified` = configuration exists but runtime verification was not possible in the current environment.
 
 ## Phase 0.1 — Foundation
@@ -36,21 +36,21 @@ Goal: make the repository ready for Phase 1 implementation without adding busine
 
 **Exit criteria:** tooling configuration and lockfile are committed, local checks pass, documentation is consistent, and remaining unverified items (Docker runtime, `uv`) are explicitly recorded.
 
-## Phase 1 — Workspace Foundation and Web MVP (Planned)
+## Phase 1 — Workspace Foundation and Web MVP (Implemented, verified locally)
 
 Goal: make the first vertical slice runnable end to end: account/workspace, notes/documents, and the web shell.
 
-| Workstream                   | Scope                                                                                    | Status  |
-| ---------------------------- | ---------------------------------------------------------------------------------------- | ------- |
-| Task orchestration           | Decide whether pnpm scripts alone suffice or Turborepo is warranted.                     | Planned |
-| `services/api` bootstrap     | NestJS application skeleton, health checks, configuration module, Prisma baseline.       | Planned |
-| Core data model              | Users, workspaces, collections, documents, notes with migrations.                        | Planned |
-| Auth & authorization         | Session strategy, workspace membership checks, API guardrails.                           | Planned |
-| `packages/contracts` & `sdk` | Initial OpenAPI spec, generated TypeScript types, generated client, error normalization. | Planned |
-| `apps/web` shell             | Next.js app shell, workspace navigation, Markdown editor prototype.                      | Planned |
-| `packages/ui`                | Design tokens and initial accessible primitives.                                         | Planned |
+| Workstream                   | Scope                                                                                    | Status |
+| ---------------------------- | ---------------------------------------------------------------------------------------- | ------ |
+| Task orchestration           | Decide whether pnpm scripts alone suffice or Turborepo is warranted.                     | Done   | Root pnpm `--filter` scripts; no Turborepo in Phase 1 (ADR-0007).                                                                                           |
+| `services/api` bootstrap     | NestJS application skeleton, health checks, configuration module, Prisma baseline.       | Done   | NestJS 11, `/v1` prefix, health live/ready, config module, Prisma 6 baseline.                                                                               |
+| Core data model              | Users, workspaces, collections, documents, notes with migrations.                        | Done   | Migration `20261229061010_init`: users, sessions, workspaces, workspace_members, collections, notes, documents (documents: schema only, endpoints Phase 2). |
+| Auth & authorization         | Session strategy, workspace membership checks, API guardrails.                           | Done   | Email + password (scrypt), opaque sessions (cookie/bearer), membership + role checks (ADR-0006). Invitations and member management UI pending.              |
+| `packages/contracts` & `sdk` | Initial OpenAPI spec, generated TypeScript types, generated client, error normalization. | Done   | `openapi/public.v1.yaml`, generated types, typed SDK client with `StudyFlowApiError`.                                                                       |
+| `apps/web` shell             | Next.js app shell, workspace navigation, Markdown editor prototype.                      | Done   | Login, workspaces, collections, Markdown editor with preview, optimistic-concurrency save and conflict recovery, note delete.                               |
+| `packages/ui`                | Design tokens and initial accessible primitives.                                         | Done   | Tokens + Button, Input, Textarea, Card, Alert.                                                                                                              |
 
-**Exit criteria:** a user can sign in, create a workspace, create/edit/delete notes, and reload them from PostgreSQL through the web client. Automated tests cover API unit and integration paths.
+**Exit criteria (met locally):** a user can sign in, create a workspace, create/edit/delete notes, and reload them from PostgreSQL through the web client. Automated tests cover API unit and integration paths (`pnpm test:api`: 12 unit + 15 e2e tests; plus a browser flow). See [PHASE_1_REPORT.md](../PHASE_1_REPORT.md). Tests are not yet wired into CI.
 
 ## Phase 2 — Knowledge Ingestion and RAG (Planned)
 

@@ -1,10 +1,32 @@
 # TypeScript SDK (`packages/sdk`)
 
-> **Status:** Planned — Phase 1. This directory is a placeholder.
+> **Status:** Implemented (Phase 1). Covers the Phase 1 public API; SSE streaming helpers arrive with agent runs (Phase 3).
 
-## Planned Purpose
+## Usage
 
-- Typed HTTP client generated/derived from `packages/contracts`
-- Error normalization, retry helpers, and pagination utilities
-- SSE/streaming helpers for agent runs
-- Consumed by `apps/web`, `apps/desktop`, and `apps/mobile`
+```ts
+import { createStudyFlowClient, StudyFlowApiError } from '@studyflow/sdk';
+
+const client = createStudyFlowClient({
+  baseUrl: 'http://localhost:3001',
+  credentials: 'include', // session cookie; or pass getToken() for bearer auth
+});
+
+const me = await client.auth.me();
+const workspaces = await client.workspaces.list();
+const note = await client.notes.create(workspaceId, { title: 'ATP synthase' });
+```
+
+## Features
+
+- Typed methods for health, auth, workspaces, collections, and notes, derived from `@studyflow/contracts`.
+- `StudyFlowApiError` normalizes the unified error envelope (`code`, `status`, `retryable`, `details`, `requestId`) and network/timeout failures.
+- Configurable `baseUrl`, `fetch`, `credentials`, bearer `getToken`, extra headers, and request timeout.
+- Cookie (`credentials: 'include'`) and bearer token transports are both supported.
+
+## Commands
+
+```bash
+pnpm --filter @studyflow/sdk build
+pnpm --filter @studyflow/sdk typecheck
+```

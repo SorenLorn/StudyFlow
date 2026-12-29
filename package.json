@@ -13,7 +13,14 @@
     "check": "node scripts/check-skeleton.mjs && node scripts/check-boundaries.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "build:packages": "pnpm --filter @studyflow/contracts build && pnpm --filter @studyflow/sdk build && pnpm --filter @studyflow/ui build",
+    "build:api": "pnpm --filter @studyflow/api build",
+    "build:web": "pnpm --filter @studyflow/web build",
+    "build": "pnpm run build:packages && pnpm run build:api && pnpm run build:web",
+    "dev:api": "pnpm --filter @studyflow/api start:dev",
+    "dev:web": "pnpm --filter @studyflow/web dev",
+    "test:api": "pnpm --filter @studyflow/api test && pnpm --filter @studyflow/api test:e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -21,5 +28,12 @@
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.79.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma"
+    ]
   }
 }
