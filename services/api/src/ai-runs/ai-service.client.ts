@@ -31,6 +31,28 @@ export interface InternalStartRunRequest {
   };
 }
 
+export interface InternalIndexDocumentRequest {
+  documentId: string;
+  workspaceId: string;
+  version: number;
+  title: string;
+  format: string;
+  content: string;
+  metadata?: {
+    collectionId?: string | null;
+    source?: string;
+  };
+}
+
+export interface InternalIndexDocumentResponse {
+  documentId: string;
+  version: number;
+  status: 'INDEXED' | 'FAILED' | 'PROCESSING';
+  chunkCount: number;
+  embeddingModel: string;
+  collection: string;
+}
+
 const VALID_ERROR_CODES = new Set<string>(Object.values(ERROR_CODES));
 
 function isErrorCode(value: string): value is ErrorCode {
@@ -174,6 +196,18 @@ export class AiServiceClient {
 
   startRun(body: InternalStartRunRequest, ctx: AiRequestContext): Promise<Run> {
     return this.request<Run>('POST', '/internal/v1/agents/runs', body, ctx);
+  }
+
+  indexDocument(
+    body: InternalIndexDocumentRequest,
+    ctx: AiRequestContext
+  ): Promise<InternalIndexDocumentResponse> {
+    return this.request<InternalIndexDocumentResponse>(
+      'POST',
+      '/internal/v1/documents/index',
+      body,
+      ctx
+    );
   }
 
   getRun(runId: string, ctx: AiRequestContext): Promise<Run> {

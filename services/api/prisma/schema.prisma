@@ -141,6 +141,8 @@ model Document {
   storageKey       String?        @map("storage_key")
   status           DocumentStatus @default(PENDING)
   failureReason    String?        @map("failure_reason")
+  format           String?
+  content          String?
   version          Int            @default(1)
   createdById      String         @map("created_by_id")
   createdAt        DateTime       @default(now()) @map("created_at")

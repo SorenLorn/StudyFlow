@@ -1,9 +1,16 @@
+import { createHash } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Prisma } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
+import {
+  DOCUMENT_STORAGE,
+  type DocumentStorage,
+  type DocumentUploadSlotHandle,
+  type StoredObjectHead,
+} from '../src/documents/document-storage';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 interface RegisteredUser {
@@ -12,9 +19,55 @@ interface RegisteredUser {
   id: string;
 }
 
+class MemoryDocumentStorage implements DocumentStorage {
+  private readonly objects = new Map<string, Buffer>();
+
+  async createUploadSlot(
+    objectKey: string,
+    contentType: string,
+    expiresInSeconds: number
+  ): Promise<DocumentUploadSlotHandle> {
+    return {
+      uploadUrl: `https://storage.test/upload/${encodeURIComponent(objectKey)}?expires=${expiresInSeconds}`,
+      headers: { 'Content-Type': contentType },
+      expiresAt: new Date(Date.now() + expiresInSeconds * 1000),
+    };
+  }
+
+  async headObject(objectKey: string): Promise<StoredObjectHead | null> {
+    const body = this.objects.get(objectKey);
+    return body ? { sizeBytes: body.length } : null;
+  }
+
+  async getObject(objectKey: string): Promise<Buffer> {
+    const body = this.objects.get(objectKey);
+    if (!body) throw new Error('Object not found.');
+    return body;
+  }
+
+  async deleteObject(objectKey: string): Promise<void> {
+    this.objects.delete(objectKey);
+  }
+
+  put(objectKey: string, content: string): Buffer {
+    const body = Buffer.from(content, 'utf8');
+    this.objects.set(objectKey, body);
+    return body;
+  }
+
+  has(objectKey: string): boolean {
+    return this.objects.has(objectKey);
+  }
+
+  clear(): void {
+    this.objects.clear();
+  }
+}
+
 describe('StudyFlow API (e2e)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
+  let documentStorage: MemoryDocumentStorage;
   let sequence = 0;
 
   function nextEmail(prefix = 'user'): string {
@@ -40,7 +93,11 @@ describe('StudyFlow API (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    documentStorage = new MemoryDocumentStorage();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DOCUMENT_STORAGE)
+      .useValue(documentStorage)
+      .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
     await app.init();
@@ -725,6 +782,296 @@ describe('StudyFlow API (e2e)', () => {
         .set(auth(owner.token))
         .expect(503);
       expect(response.body.error.code).toBe('DEPENDENCY_UNAVAILABLE');
+    });
+  });
+
+  describe('documents', () => {
+    let owner: RegisteredUser;
+    let outsider: RegisteredUser;
+    let workspaceId: string;
+    let collectionId: string;
+    const originalFetch = globalThis.fetch;
+    let fetchMock: jest.Mock;
+
+    function jsonResponse(data: unknown, status = 200): Response {
+      return new Response(JSON.stringify({ data, meta: { requestId: 'ai-doc-req' } }), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    async function createUploadSlot(
+      token: string,
+      overrides: Record<string, unknown> = {}
+    ): Promise<{
+      documentId: string;
+      uploadUrl: string;
+      method: string;
+      headers: Record<string, string>;
+      objectKey: string;
+      expiresAt: string;
+    }> {
+      const response = await request(app.getHttpServer())
+        .post('/v1/documents/upload-slot')
+        .set(auth(token))
+        .send({
+          workspaceId,
+          collectionId,
+          filename: 'chapter-1.md',
+          mimeType: 'text/markdown',
+          sizeBytes: 15,
+          ...overrides,
+        })
+        .expect(201);
+      return response.body.data as {
+        documentId: string;
+        uploadUrl: string;
+        method: string;
+        headers: Record<string, string>;
+        objectKey: string;
+        expiresAt: string;
+      };
+    }
+
+    beforeAll(async () => {
+      owner = await registerUser('Doc Owner');
+      outsider = await registerUser('Doc Outsider');
+      const response = await request(app.getHttpServer())
+        .post('/v1/workspaces')
+        .set(auth(owner.token))
+        .send({ name: 'Doc Workspace' })
+        .expect(201);
+      workspaceId = response.body.data.id as string;
+      const collection = await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/collections`)
+        .set(auth(owner.token))
+        .send({ name: 'Chapter 1' })
+        .expect(201);
+      collectionId = collection.body.data.id as string;
+    });
+
+    beforeEach(() => {
+      documentStorage.clear();
+      fetchMock = jest.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    it('creates upload slots and lists documents with access checks', async () => {
+      await request(app.getHttpServer())
+        .get(`/v1/documents?workspaceId=${workspaceId}`)
+        .expect(401);
+      await request(app.getHttpServer()).get('/v1/documents').set(auth(owner.token)).expect(422);
+      await request(app.getHttpServer())
+        .post('/v1/documents/upload-slot')
+        .set(auth(outsider.token))
+        .send({ workspaceId, filename: 'x.md', mimeType: 'text/markdown', sizeBytes: 3 })
+        .expect(403);
+      const badType = await request(app.getHttpServer())
+        .post('/v1/documents/upload-slot')
+        .set(auth(owner.token))
+        .send({
+          workspaceId,
+          filename: 'x.bin',
+          mimeType: 'application/octet-stream',
+          sizeBytes: 3,
+        })
+        .expect(422);
+      expect(badType.body.error.code).toBe('VALIDATION_FAILED');
+
+      const slot = await createUploadSlot(owner.token, { title: 'Chapter 1' });
+      expect(slot.documentId).toMatch(/^doc_/);
+      expect(slot.uploadUrl).toContain('https://storage.test/upload/');
+      expect(slot.method).toBe('PUT');
+      expect(slot.headers['Content-Type']).toBe('text/markdown');
+      expect(slot.objectKey).toContain(`/documents/${slot.documentId}/chapter-1.md`);
+
+      const detail = await request(app.getHttpServer())
+        .get(`/v1/documents/${slot.documentId}`)
+        .set(auth(owner.token))
+        .expect(200);
+      expect(detail.body.data).toMatchObject({
+        id: slot.documentId,
+        workspaceId,
+        collectionId,
+        title: 'Chapter 1',
+        originalFilename: 'chapter-1.md',
+        mimeType: 'text/markdown',
+        status: 'PENDING',
+        version: 1,
+        failureReason: null,
+      });
+      const list = await request(app.getHttpServer())
+        .get(`/v1/documents?workspaceId=${workspaceId}&collectionId=${collectionId}&status=PENDING`)
+        .set(auth(owner.token))
+        .expect(200);
+      expect(list.body.data.map((item: { id: string }) => item.id)).toContain(slot.documentId);
+      await request(app.getHttpServer())
+        .get(`/v1/documents?workspaceId=${workspaceId}&status=BOGUS`)
+        .set(auth(owner.token))
+        .expect(422);
+    });
+
+    it('finalizes a Markdown upload, extracts text, indexes via AI, and serves content', async () => {
+      const content = '# Chapter 1\n\nATP synthase rotates.';
+      const size = Buffer.byteLength(content, 'utf8');
+      const slot = await createUploadSlot(owner.token, { title: 'Chapter 1', sizeBytes: size });
+      const row = await prisma.document.findUniqueOrThrow({ where: { id: slot.documentId } });
+      documentStorage.put(row.storageKey!, content);
+      const checksum = createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex');
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(
+          {
+            documentId: slot.documentId,
+            version: 1,
+            status: 'INDEXED',
+            chunkCount: 2,
+            embeddingModel: 'stub-embed',
+            collection: 'studyflow_chunks',
+          },
+          200
+        )
+      );
+
+      const finalized = await request(app.getHttpServer())
+        .post(`/v1/documents/${slot.documentId}/finalize`)
+        .set(auth(owner.token))
+        .set('X-Request-Id', 'req-doc-1')
+        .send({ sizeBytes: size, checksumSha256: checksum })
+        .expect(200);
+      expect(finalized.body.data).toMatchObject({
+        id: slot.documentId,
+        status: 'INDEXED',
+        failureReason: null,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('http://localhost:8000/internal/v1/documents/index');
+      const headers = init.headers as Record<string, string>;
+      expect(headers.Authorization).toBe('Bearer change-me-dev-internal-token');
+      expect(headers['X-Request-Id']).toBe('req-doc-1');
+      expect(headers['X-Workspace-Id']).toBe(workspaceId);
+      expect(headers['Idempotency-Key']).toBe(`index:${slot.documentId}:1`);
+      expect(JSON.parse(String(init.body))).toEqual({
+        documentId: slot.documentId,
+        workspaceId,
+        version: 1,
+        title: 'Chapter 1',
+        format: 'markdown',
+        content,
+        metadata: { collectionId, source: 'upload' },
+      });
+
+      const contentResponse = await request(app.getHttpServer())
+        .get(`/v1/documents/${slot.documentId}/content`)
+        .set(auth(owner.token))
+        .expect(200);
+      expect(contentResponse.body.data).toMatchObject({
+        documentId: slot.documentId,
+        workspaceId,
+        version: 1,
+        format: 'markdown',
+        content,
+      });
+      const again = await request(app.getHttpServer())
+        .post(`/v1/documents/${slot.documentId}/finalize`)
+        .set(auth(owner.token))
+        .send({})
+        .expect(409);
+      expect(again.body.error.code).toBe('CONFLICT');
+    });
+
+    it('rejects missing objects, handles unsupported extraction, and supports reindex/delete', async () => {
+      const slot = await createUploadSlot(owner.token, { sizeBytes: 5 });
+      const missing = await request(app.getHttpServer())
+        .post(`/v1/documents/${slot.documentId}/finalize`)
+        .set(auth(owner.token))
+        .send({})
+        .expect(409);
+      expect(missing.body.error.code).toBe('CONFLICT');
+      await request(app.getHttpServer())
+        .post(`/v1/documents/${slot.documentId}/reindex`)
+        .set(auth(owner.token))
+        .expect(409);
+
+      const pdfSlot = await createUploadSlot(owner.token, {
+        filename: 'paper.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 4,
+      });
+      const pdfRow = await prisma.document.findUniqueOrThrow({ where: { id: pdfSlot.documentId } });
+      documentStorage.put(pdfRow.storageKey!, '%PDF');
+      const pdfFinal = await request(app.getHttpServer())
+        .post(`/v1/documents/${pdfSlot.documentId}/finalize`)
+        .set(auth(owner.token))
+        .send({})
+        .expect(200);
+      expect(pdfFinal.body.data.status).toBe('FAILED');
+      expect(pdfFinal.body.data.failureReason).toContain('not implemented');
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const mdSlot = await createUploadSlot(owner.token, { filename: 'notes.md', sizeBytes: 4 });
+      const mdRow = await prisma.document.findUniqueOrThrow({ where: { id: mdSlot.documentId } });
+      documentStorage.put(mdRow.storageKey!, 'Note');
+      fetchMock.mockImplementation(async () =>
+        jsonResponse(
+          {
+            documentId: mdSlot.documentId,
+            version: 1,
+            status: 'INDEXED',
+            chunkCount: 1,
+            embeddingModel: 'stub',
+            collection: 'studyflow_chunks',
+          },
+          200
+        )
+      );
+      const firstFinal = await request(app.getHttpServer())
+        .post(`/v1/documents/${mdSlot.documentId}/finalize`)
+        .set(auth(owner.token))
+        .send({})
+        .expect(200);
+      expect(firstFinal.body.data.status).toBe('INDEXED');
+      const reindexed = await request(app.getHttpServer())
+        .post(`/v1/documents/${mdSlot.documentId}/reindex`)
+        .set(auth(owner.token))
+        .expect(202);
+      expect(reindexed.body.data.status).toBe('INDEXED');
+      await request(app.getHttpServer())
+        .delete(`/v1/documents/${mdSlot.documentId}`)
+        .set(auth(owner.token))
+        .expect(204);
+      expect(documentStorage.has(mdRow.storageKey!)).toBe(false);
+      await request(app.getHttpServer())
+        .get(`/v1/documents/${mdSlot.documentId}`)
+        .set(auth(owner.token))
+        .expect(404);
+      await request(app.getHttpServer())
+        .delete(`/v1/documents/${pdfSlot.documentId}`)
+        .set(auth(outsider.token))
+        .expect(403);
+    });
+
+    it('marks indexing FAILED when the AI service is unavailable and keeps extracted content', async () => {
+      const slot = await createUploadSlot(owner.token, { filename: 'fallback.md', sizeBytes: 5 });
+      const row = await prisma.document.findUniqueOrThrow({ where: { id: slot.documentId } });
+      documentStorage.put(row.storageKey!, 'Hello');
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+      const finalized = await request(app.getHttpServer())
+        .post(`/v1/documents/${slot.documentId}/finalize`)
+        .set(auth(owner.token))
+        .send({})
+        .expect(200);
+      expect(finalized.body.data.status).toBe('FAILED');
+      expect(finalized.body.data.failureReason).toBe('Indexing service is unavailable.');
+      const contentResponse = await request(app.getHttpServer())
+        .get(`/v1/documents/${slot.documentId}/content`)
+        .set(auth(owner.token))
+        .expect(200);
+      expect(contentResponse.body.data.content).toBe('Hello');
     });
   });
 });

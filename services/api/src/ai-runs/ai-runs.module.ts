@@ -9,6 +9,6 @@ import { AiServiceClient } from './ai-service.client';
   imports: [AuthModule, WorkspacesModule],
   controllers: [AiRunsController],
   providers: [AiRunsService, AiServiceClient],
-  exports: [AiRunsService],
+  exports: [AiRunsService, AiServiceClient],
 })
 export class AiRunsModule {}

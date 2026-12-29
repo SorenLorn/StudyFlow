@@ -1,6 +1,6 @@
 # StudyFlow Core API (`services/api`)
 
-> **Status:** Implemented (Phase 1 + S1) — NestJS API with PostgreSQL/Prisma, authentication, workspaces, collections, notes, health, and `/v1/runs` proxy (SSE + approvals + cancel).
+> **Status:** Implemented (Phase 2 initial) — NestJS API with PostgreSQL/Prisma, authentication, workspaces, collections, notes, `/v1/runs` proxy (SSE + approvals + cancel), and document upload/finalize/reindex/content/delete (Markdown/plain-text extraction; S3-compatible presigned slots).
 
 ## Stack
 
@@ -18,6 +18,7 @@
 - `GET|POST .../notes`, `GET|PATCH|DELETE .../notes/:noteId` (optimistic concurrency via `version`)
 - Unified `{ data, meta }` success envelope, `{ error, meta }` error envelope, `X-Request-Id` propagation, structured access logs, validation errors as `422 VALIDATION_FAILED`.
 - S1 run endpoints: `POST /v1/runs` (optional `Idempotency-Key`, forwards `Authorization`, `X-Request-Id`, `X-Trace-Id`, `X-Workspace-Id` to `services/ai`), `GET /v1/runs/:runId`, `DELETE /v1/runs/:runId` (cancel), `POST /v1/runs/:runId/approvals`, `GET /v1/runs/:runId/stream` (SSE proxy + local `ai_runs` state tap). `AI_SERVICE_URL` and `INTERNAL_SERVICE_TOKEN` configure the upstream.
+- Phase 2 initial document endpoints: `GET /v1/documents?workspaceId=...` (optional `collectionId`/`status`), `POST /v1/documents/upload-slot` (S3/MinIO presigned PUT via `S3_*` config), `GET /v1/documents/:documentId`, `POST /v1/documents/:documentId/finalize` (object check, UTF-8 extraction for Markdown/plain text, calls `POST /internal/v1/documents/index`), `GET /v1/documents/:documentId/content`, `POST /v1/documents/:documentId/reindex`, `DELETE /v1/documents/:documentId`. PDF/DOCX/EPUB extraction and the chunk lookup endpoint remain planned.
 
 The `documents` table exists in the Prisma schema for Phase 2 (file upload / ingestion); no document endpoints exist yet.
 

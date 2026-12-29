@@ -84,16 +84,18 @@ Goal: make the Web client the contract validator for the run/SSE flow before the
 
 Goal: turn workspace content into retrievable knowledge with citations.
 
-| Workstream              | Scope                                                                                                                             | Status  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `services/ai` bootstrap | uv project (`pyproject.toml`, committed `uv.lock`), FastAPI skeleton, health/readiness, internal auth middleware, contract tests. | Planned |
-| File storage            | S3-compatible client in `services/api` (MinIO locally), upload/download/presigned URL flow, bucket initialization.                | Planned |
-| Ingestion pipeline      | Chunking, embedding provider abstraction, idempotent indexing.                                                                    | Planned |
-| Vector storage          | Qdrant integration (default) and pgvector evaluation/fallback.                                                                    | Planned |
-| Retrieval & citations   | Hybrid retrieval strategy, reranking hooks, citation payloads.                                                                    | Planned |
-| Document status UX      | Ingestion progress, retry, re-index, deletion propagation.                                                                        | Planned |
+| Workstream              | Scope                                                                                                                             | Status                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `services/ai` bootstrap | uv project (`pyproject.toml`, committed `uv.lock`), FastAPI skeleton, health/readiness, internal auth middleware, contract tests. | Planned                                                                                                        |
+| File storage            | S3-compatible client in `services/api` (MinIO locally), upload/download/presigned URL flow, bucket initialization.                | Partial: presigned upload-slot/finalize/reindex/content/delete implemented; bucket init + chunk lookup pending |
+| Ingestion pipeline      | Chunking, embedding provider abstraction, idempotent indexing.                                                                    | Planned                                                                                                        |
+| Vector storage          | Qdrant integration (default) and pgvector evaluation/fallback.                                                                    | Planned                                                                                                        |
+| Retrieval & citations   | Hybrid retrieval strategy, reranking hooks, citation payloads.                                                                    | Planned                                                                                                        |
+| Document status UX      | Ingestion progress, retry, re-index, deletion propagation.                                                                        | Planned                                                                                                        |
 
 **Exit criteria:** documents are indexed reliably; RAG queries return citation-backed answers; deletion removes vectors and objects; contract tests cover both services.
+
+> Phase 2 initial backend slice landed in `services/api`: upload-slot, finalize, reindex, content, delete, `documents`/`ai_runs` migrations. Markdown/plain-text extraction is implemented; PDF/DOCX/EPUB extraction and the chunk lookup endpoint remain planned.
 
 ## Phase 3 — AI Agents and Tutor Workflows (Planned)
 

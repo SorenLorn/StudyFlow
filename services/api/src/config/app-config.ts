@@ -20,6 +20,15 @@ export interface AppConfig {
     internalToken: string;
     timeoutMs: number;
   };
+  storage: {
+    endpoint: string;
+    region: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    bucket: string;
+    forcePathStyle: boolean;
+    uploadUrlTtlSeconds: number;
+  };
 }
 
 const DEFAULT_DATABASE_URL = 'postgresql://studyflow:studyflow_dev@localhost:5433/studyflow';
@@ -60,6 +69,15 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       serviceUrl: (env.AI_SERVICE_URL ?? 'http://localhost:8000').replace(/\/+$/, ''),
       internalToken: env.INTERNAL_SERVICE_TOKEN ?? 'change-me-dev-internal-token',
       timeoutMs: parsePositiveInt(env.AI_SERVICE_TIMEOUT_MS, 30000),
+    },
+    storage: {
+      endpoint: env.S3_ENDPOINT ?? 'http://localhost:9000',
+      region: env.S3_REGION ?? 'us-east-1',
+      accessKeyId: env.S3_ACCESS_KEY ?? 'studyflow',
+      secretAccessKey: env.S3_SECRET_KEY ?? 'studyflow_dev_minio',
+      bucket: env.S3_BUCKET ?? 'studyflow-files',
+      forcePathStyle: (env.S3_FORCE_PATH_STYLE ?? 'true').toLowerCase() !== 'false',
+      uploadUrlTtlSeconds: parsePositiveInt(env.S3_UPLOAD_URL_TTL_SECONDS, 900),
     },
   };
 }
