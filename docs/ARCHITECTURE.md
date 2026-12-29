@@ -239,11 +239,12 @@ The final production default will be recorded as an ADR during Phase 2.
 
 ## 10. Open Decisions
 
-| Topic                            | Options                                                                                 | Target Phase          |
-| -------------------------------- | --------------------------------------------------------------------------------------- | --------------------- |
-| Task orchestration               | **Decided:** pnpm root scripts only; no Turborepo (ADR-0007)                            | Decided (Phase 1)     |
-| Authentication                   | **Decided:** email + password, opaque server-side sessions, cookie or bearer (ADR-0006) | Decided (Phase 1)     |
-| Production vector store default  | Qdrant vs. pgvector                                                                     | Phase 2               |
-| Sync protocol for Desktop/Mobile | CRDT vs. server-authoritative revisions                                                 | Phase 5               |
-| WebSocket adoption               | Only if a concrete bidirectional feature (e.g., collaborative editing) is prioritized   | Future (requires ADR) |
-| Production object storage        | Managed S3-compatible provider                                                          | Phase 6               |
+| Topic                            | Options                                                                                         | Target Phase          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------- |
+| Task orchestration               | **Decided:** pnpm root scripts only; no Turborepo (ADR-0007)                                    | Decided (Phase 1)     |
+| Authentication                   | **Decided:** email + password, opaque server-side sessions, cookie or bearer (ADR-0006)         | Decided (Phase 1)     |
+| Core API ownership               | **Proposed:** client/platform maintainer owns `services/api` (ADR-0008, pending cross-approval) | S0                    |
+| Production vector store default  | Qdrant vs. pgvector                                                                             | Phase 2               |
+| Sync protocol for Desktop/Mobile | CRDT vs. server-authoritative revisions                                                         | Phase 5               |
+| WebSocket adoption               | Only if a concrete bidirectional feature (e.g., collaborative editing) is prioritized           | Future (requires ADR) |
+| Production object storage        | Managed S3-compatible provider                                                                  | Phase 6               |

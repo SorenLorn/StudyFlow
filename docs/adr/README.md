@@ -13,6 +13,7 @@ This directory records significant technical decisions for StudyFlow. Decisions 
 | [ADR-0005](ADR-0005-cross-service-conventions.md)               | Cross-service errors, auth, logging, and tracing | Accepted |
 | [ADR-0006](ADR-0006-auth-and-session-strategy.md)               | Auth and session strategy (Phase 1)              | Accepted |
 | [ADR-0007](ADR-0007-task-orchestration.md)                      | Task orchestration with pnpm scripts (Phase 1)   | Accepted |
+| [ADR-0008](ADR-0008-core-api-ownership-and-contract-freeze.md)  | Core API ownership and S0 contract freeze        | Proposed |
 
 ## Format
 

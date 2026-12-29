@@ -9,7 +9,7 @@ StudyFlow is currently in **Phase 1 (Workspace Foundation and Web MVP)**. Accoun
 | [CONTRIBUTING.md](CONTRIBUTING.md)            | Two-maintainer collaboration model, review rules, and contribution standards.                                    |
 | [API_CONTRACT.md](API_CONTRACT.md)            | Communication contract between the NestJS API and the FastAPI AI service, including REST/SSE/WebSocket guidance. |
 | [DEVELOPMENT.md](DEVELOPMENT.md)              | Local prerequisites, pnpm tooling, Docker infrastructure, and verified Phase 1 startup workflow.                 |
-| [adr/README.md](adr/README.md)                | Architecture Decision Records index (ADR-0001 – ADR-0007).                                                       |
+| [adr/README.md](adr/README.md)                | Architecture Decision Records index (ADR-0001 – ADR-0008; ADR-0008 is Proposed).                                 |
 | [PHASE_0_2_REPORT.md](../PHASE_0_2_REPORT.md) | Phase 0.2 report: tooling, ADRs, Docker Compose, and collaboration assets.                                       |
 | [PHASE_1_REPORT.md](../PHASE_1_REPORT.md)     | Phase 1 report: workspace foundation, web MVP, verification results, and remaining gaps.                         |
 

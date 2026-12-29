@@ -124,7 +124,7 @@ StudyFlow/
 ├── infrastructure/
 │   └── docker/              # Infrastructure Docker Compose stack
 ├── docs/                    # Architecture, roadmap, contracts, development guides, ADRs
-│   └── adr/                 # Architecture Decision Records (ADR-0001 – ADR-0007)
+│   └── adr/                 # Architecture Decision Records (ADR-0001 – ADR-0008)
 ├── scripts/                 # Repository maintenance and validation scripts
 ├── .github/
 │   ├── workflows/           # Baseline CI workflow
@@ -204,11 +204,11 @@ pnpm run build                  # contracts + sdk + ui + api + web
 
 - [Architecture](docs/ARCHITECTURE.md) — system overview, service boundaries, and data ownership.
 - [Roadmap](docs/ROADMAP.md) — phased delivery plan and exit criteria.
-- [API Contract](docs/API_CONTRACT.md) — NestJS ↔ FastAPI communication conventions; Phase 1 public spec in `packages/contracts/openapi/public.v1.yaml`.
+- [API Contract](docs/API_CONTRACT.md) — NestJS ↔ FastAPI communication conventions; public spec in `packages/contracts/openapi/public.v1.yaml` (Phase 1 endpoints implemented; S0 contract-frozen Documents/Runs/Review endpoints are Planned).
 - [Development Guide](docs/DEVELOPMENT.md) — local environment, Docker infrastructure, and startup workflow.
 - [Contributing](docs/CONTRIBUTING.md) — collaboration model, review rules, and coding standards.
 - [Documentation Index](docs/README.md) — all project documents.
-- [Architecture Decision Records](docs/adr/README.md) — accepted technical decisions (ADR-0001 through ADR-0007).
+- [Architecture Decision Records](docs/adr/README.md) — technical decisions (ADR-0001 through ADR-0008; ADR-0008 is Proposed).
 - [Security Policy](SECURITY.md) — private vulnerability reporting.
 - [Phase 0.2 Report](PHASE_0_2_REPORT.md) / [Phase 1 Report](PHASE_1_REPORT.md) — changes, verification results, and remaining risks.
 
@@ -221,8 +221,8 @@ StudyFlow is designed for close two-maintainer collaboration with room for commu
 | Area                                                             | Current State                                                                |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | GitHub repository & metadata                                     | Initialized                                                                  |
-| Documentation and architecture docs                              | Updated for Phase 1                                                          |
-| ADR directory                                                    | ADR-0001 – ADR-0007                                                          |
+| Documentation and architecture docs                              | Updated for Phase 1 and S0 contract freeze                                   |
+| ADR directory                                                    | ADR-0001 – ADR-0008 (ADR-0008 Proposed)                                      |
 | pnpm workspace & shared TS/ESLint/Prettier config                | Initialized                                                                  |
 | Repository skeleton & boundary check                             | Updated and verified (`pnpm check`)                                          |
 | Infrastructure Docker Compose (PostgreSQL, Redis, Qdrant, MinIO) | Verified locally — all containers healthy                                    |
