@@ -25,7 +25,7 @@ export default function WorkspacesPage() {
     try {
       const [me, list] = await Promise.all([api.auth.me(), api.workspaces.list()]);
       setUser(me);
-      setWorkspaces(list);
+      setWorkspaces(list.items);
       setError(null);
     } catch (err) {
       if (isUnauthenticated(err)) {

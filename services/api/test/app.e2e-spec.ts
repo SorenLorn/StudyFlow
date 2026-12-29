@@ -71,7 +71,10 @@ describe('StudyFlow API (e2e)', () => {
 
     it('reports readiness including postgres', async () => {
       const response = await request(app.getHttpServer()).get('/v1/health/ready').expect(200);
-      expect(response.body.data).toEqual({ status: 'ok', dependencies: { postgres: 'ok' } });
+      expect(response.body.data).toEqual({
+        status: 'ok',
+        dependencies: { postgres: 'ok', redis: 'ok' },
+      });
       expect(typeof response.body.meta.requestId).toBe('string');
     });
 
@@ -201,13 +204,14 @@ describe('StudyFlow API (e2e)', () => {
         .get('/v1/workspaces')
         .set(auth(owner.token))
         .expect(200);
-      expect(ownerList.body.data.map((w: { id: string }) => w.id)).toContain(workspaceId);
+      expect(ownerList.body.data.items.map((w: { id: string }) => w.id)).toContain(workspaceId);
+      expect(ownerList.body.data.total).toBe(1);
 
       const outsiderList = await request(app.getHttpServer())
         .get('/v1/workspaces')
         .set(auth(outsider.token))
         .expect(200);
-      expect(outsiderList.body.data).toEqual([]);
+      expect(outsiderList.body.data).toEqual({ items: [], total: 0, limit: 50, offset: 0 });
 
       await request(app.getHttpServer())
         .get(`/v1/workspaces/${workspaceId}`)
@@ -334,15 +338,15 @@ describe('StudyFlow API (e2e)', () => {
         .get(`/v1/workspaces/${workspaceId}/notes`)
         .set(auth(owner.token))
         .expect(200);
-      expect(list.body.data).toHaveLength(1);
-      expect(list.body.data[0].content).toBeUndefined();
-      expect(list.body.data[0].title).toBe('ATP synthase');
+      expect(list.body.data.items).toHaveLength(1);
+      expect(list.body.data.items[0].content).toBeUndefined();
+      expect(list.body.data.items[0].title).toBe('ATP synthase');
 
       const filtered = await request(app.getHttpServer())
         .get(`/v1/workspaces/${workspaceId}/notes?collectionId=${collectionId}`)
         .set(auth(owner.token))
         .expect(200);
-      expect(filtered.body.data).toHaveLength(1);
+      expect(filtered.body.data.items).toHaveLength(1);
 
       const fetched = await request(app.getHttpServer())
         .get(`/v1/workspaces/${workspaceId}/notes/${noteId}`)
@@ -446,6 +450,336 @@ describe('StudyFlow API (e2e)', () => {
 
       const remainingNotes = await prisma.note.count({ where: { workspaceId } });
       expect(remainingNotes).toBe(0);
+    });
+  });
+  describe('member management', () => {
+    let owner: RegisteredUser;
+    let adminUser: RegisteredUser;
+    let viewer: RegisteredUser;
+    let editor: RegisteredUser;
+    let workspaceId: string;
+
+    beforeAll(async () => {
+      owner = await registerUser('Owner');
+      adminUser = await registerUser('Future Admin');
+      viewer = await registerUser('Viewer');
+      editor = await registerUser('Editor');
+      const ws = await request(app.getHttpServer())
+        .post('/v1/workspaces')
+        .set(auth(owner.token))
+        .send({ name: 'Shared Lab' })
+        .expect(201);
+      workspaceId = ws.body.data.id as string;
+    });
+
+    it('adds existing users by email and validates role rules', async () => {
+      const added = await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(owner.token))
+        .send({ email: `  ${adminUser.email.toUpperCase()} `, role: 'EDITOR' })
+        .expect(201);
+      expect(added.body.data.role).toBe('EDITOR');
+      expect(added.body.data.user.email).toBe(adminUser.email);
+
+      const unknown = await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(owner.token))
+        .send({ email: 'nobody@example.test', role: 'VIEWER' })
+        .expect(422);
+      expect(unknown.body.error.details.fields.email).toBeDefined();
+
+      const duplicate = await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(owner.token))
+        .send({ email: adminUser.email, role: 'VIEWER' })
+        .expect(409);
+      expect(duplicate.body.error.code).toBe('CONFLICT');
+
+      const ownerRole = await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(owner.token))
+        .send({ email: viewer.email, role: 'OWNER' })
+        .expect(422);
+      expect(ownerRole.body.error.code).toBe('VALIDATION_FAILED');
+
+      await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(owner.token))
+        .send({ email: viewer.email, role: 'VIEWER' })
+        .expect(201);
+
+      // An EDITOR cannot add members; the owner can.
+      await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(adminUser.token))
+        .send({ email: editor.email, role: 'EDITOR' })
+        .expect(403);
+
+      const editorAdd = await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(owner.token))
+        .send({ email: editor.email, role: 'EDITOR' })
+        .expect(201);
+      expect(editorAdd.body.data.role).toBe('EDITOR');
+
+      // EDITORs cannot add members.
+      await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(editor.token))
+        .send({ email: owner.email, role: 'VIEWER' })
+        .expect(403);
+    });
+
+    it('enforces role permissions and the last-owner invariant', async () => {
+      const members = await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}/members`)
+        .set(auth(viewer.token))
+        .expect(200);
+      expect(members.body.data).toHaveLength(4);
+      const byEmail = (email: string) =>
+        members.body.data.find(
+          (member: { user: { email: string } }) => member.user.email === email
+        ) as { id: string; role: string };
+      const ownerMember = byEmail(owner.email);
+      const adminMember = byEmail(adminUser.email);
+      const viewerMember = byEmail(viewer.email);
+      const editorMember = byEmail(editor.email);
+
+      // VIEWER can read but not write.
+      await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/notes`)
+        .set(auth(viewer.token))
+        .send({ title: 'Viewer note' })
+        .expect(403);
+
+      // Owner promotes adminUser to ADMIN.
+      const promoted = await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/${adminMember.id}`)
+        .set(auth(owner.token))
+        .send({ role: 'ADMIN' })
+        .expect(200);
+      expect(promoted.body.data.role).toBe('ADMIN');
+
+      // ADMIN cannot grant ADMIN, modify the OWNER, or assign OWNER.
+      await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/${viewerMember.id}`)
+        .set(auth(adminUser.token))
+        .send({ role: 'ADMIN' })
+        .expect(403);
+      await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/${ownerMember.id}`)
+        .set(auth(adminUser.token))
+        .send({ role: 'VIEWER' })
+        .expect(403);
+      await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/${viewerMember.id}`)
+        .set(auth(adminUser.token))
+        .send({ role: 'OWNER' })
+        .expect(403);
+      await request(app.getHttpServer())
+        .delete(`/v1/workspaces/${workspaceId}/members/${ownerMember.id}`)
+        .set(auth(adminUser.token))
+        .expect(403);
+
+      // ADMIN can promote a VIEWER to EDITOR and remove an EDITOR.
+      await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/${viewerMember.id}`)
+        .set(auth(adminUser.token))
+        .send({ role: 'EDITOR' })
+        .expect(200);
+      await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/notes`)
+        .set(auth(viewer.token))
+        .send({ title: 'Now an editor' })
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .delete(`/v1/workspaces/${workspaceId}/members/${editorMember.id}`)
+        .set(auth(adminUser.token))
+        .expect(204);
+      await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}`)
+        .set(auth(editor.token))
+        .expect(403);
+      await request(app.getHttpServer())
+        .delete(`/v1/workspaces/${workspaceId}/members/${editorMember.id}`)
+        .set(auth(adminUser.token))
+        .expect(404);
+
+      // The last owner cannot be demoted or removed.
+      const demoteLast = await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/${ownerMember.id}`)
+        .set(auth(owner.token))
+        .send({ role: 'VIEWER' })
+        .expect(409);
+      expect(demoteLast.body.error.code).toBe('CONFLICT');
+      await request(app.getHttpServer())
+        .delete(`/v1/workspaces/${workspaceId}/members/${ownerMember.id}`)
+        .set(auth(owner.token))
+        .expect(409);
+
+      // Promoting a second OWNER allows the original owner to step down.
+      const secondOwner = await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/${adminMember.id}`)
+        .set(auth(owner.token))
+        .send({ role: 'OWNER' })
+        .expect(200);
+      expect(secondOwner.body.data.role).toBe('OWNER');
+      const steppedDown = await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/${ownerMember.id}`)
+        .set(auth(owner.token))
+        .send({ role: 'ADMIN' })
+        .expect(200);
+      expect(steppedDown.body.data.role).toBe('ADMIN');
+
+      // Members can leave the workspace themselves.
+      await request(app.getHttpServer())
+        .delete(`/v1/workspaces/${workspaceId}/members/${viewerMember.id}`)
+        .set(auth(viewer.token))
+        .expect(204);
+      await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}`)
+        .set(auth(viewer.token))
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/members/mem_missing`)
+        .set(auth(adminUser.token))
+        .send({ role: 'VIEWER' })
+        .expect(404);
+    });
+  });
+
+  describe('search, sorting, and pagination', () => {
+    let user: RegisteredUser;
+    let workspaceId: string;
+    let collectionId: string;
+
+    beforeAll(async () => {
+      user = await registerUser('Searcher');
+      const ws = await request(app.getHttpServer())
+        .post('/v1/workspaces')
+        .set(auth(user.token))
+        .send({ name: 'Biology Lab', description: 'Cells and genetics' })
+        .expect(201);
+      workspaceId = ws.body.data.id as string;
+      await request(app.getHttpServer())
+        .post('/v1/workspaces')
+        .set(auth(user.token))
+        .send({ name: 'Chemistry Notes' })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post('/v1/workspaces')
+        .set(auth(user.token))
+        .send({ name: 'History Reading' })
+        .expect(201);
+
+      const col = await request(app.getHttpServer())
+        .post(`/v1/workspaces/${workspaceId}/collections`)
+        .set(auth(user.token))
+        .send({ name: 'Chapter 1' })
+        .expect(201);
+      collectionId = col.body.data.id as string;
+
+      for (const title of ['Beta', 'Alpha', 'Gamma']) {
+        await request(app.getHttpServer())
+          .post(`/v1/workspaces/${workspaceId}/notes`)
+          .set(auth(user.token))
+          .send({ title })
+          .expect(201);
+      }
+    });
+
+    it('paginates and searches workspaces', async () => {
+      const firstPage = await request(app.getHttpServer())
+        .get('/v1/workspaces?limit=2&offset=0')
+        .set(auth(user.token))
+        .expect(200);
+      expect(firstPage.body.data).toMatchObject({ total: 3, limit: 2, offset: 0 });
+      expect(firstPage.body.data.items).toHaveLength(2);
+
+      const secondPage = await request(app.getHttpServer())
+        .get('/v1/workspaces?limit=2&offset=2')
+        .set(auth(user.token))
+        .expect(200);
+      expect(secondPage.body.data.items).toHaveLength(1);
+
+      const search = await request(app.getHttpServer())
+        .get('/v1/workspaces?q=CELLS')
+        .set(auth(user.token))
+        .expect(200);
+      expect(search.body.data.total).toBe(1);
+      expect(search.body.data.items[0].name).toBe('Biology Lab');
+
+      await request(app.getHttpServer())
+        .get('/v1/workspaces?limit=500')
+        .set(auth(user.token))
+        .expect(422);
+      await request(app.getHttpServer())
+        .get('/v1/workspaces?limit=abc')
+        .set(auth(user.token))
+        .expect(422);
+    });
+
+    it('paginates, searches, sorts, and filters notes', async () => {
+      const byTitle = await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}/notes?sort=title_asc&limit=2&offset=1`)
+        .set(auth(user.token))
+        .expect(200);
+      expect(byTitle.body.data).toMatchObject({ total: 3, limit: 2, offset: 1 });
+      expect(byTitle.body.data.items.map((note: { title: string }) => note.title)).toEqual([
+        'Beta',
+        'Gamma',
+      ]);
+
+      const search = await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}/notes?q=AMM`)
+        .set(auth(user.token))
+        .expect(200);
+      expect(search.body.data.total).toBe(1);
+      expect(search.body.data.items[0].title).toBe('Gamma');
+
+      const invalidSort = await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}/notes?sort=title_desc`)
+        .set(auth(user.token))
+        .expect(422);
+      expect(invalidSort.body.error.code).toBe('VALIDATION_FAILED');
+
+      const beta = await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}/notes?q=beta`)
+        .set(auth(user.token))
+        .expect(200);
+      const betaId = beta.body.data.items[0].id as string;
+      await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/notes/${betaId}`)
+        .set(auth(user.token))
+        .send({ content: 'touched' })
+        .expect(200);
+
+      const latest = await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}/notes`)
+        .set(auth(user.token))
+        .expect(200);
+      expect(latest.body.data.items[0].title).toBe('Beta');
+
+      const oldest = await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}/notes?sort=updated_asc`)
+        .set(auth(user.token))
+        .expect(200);
+      expect(oldest.body.data.items[0].title).not.toBe('Beta');
+
+      const moved = await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspaceId}/notes/${betaId}`)
+        .set(auth(user.token))
+        .send({ collectionId })
+        .expect(200);
+      expect(moved.body.data.collectionId).toBe(collectionId);
+      const filtered = await request(app.getHttpServer())
+        .get(`/v1/workspaces/${workspaceId}/notes?collectionId=${collectionId}`)
+        .set(auth(user.token))
+        .expect(200);
+      expect(filtered.body.data.total).toBe(1);
+      expect(filtered.body.data.items[0].id).toBe(betaId);
     });
   });
 });

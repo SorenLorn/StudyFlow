@@ -77,7 +77,7 @@ export default function WorkspacePage() {
       .list(workspaceId, filterCollectionId ? { collectionId: filterCollectionId } : undefined)
       .then((list) => {
         if (!active) return;
-        setNotes(list);
+        setNotes(list.items);
         setListError(null);
       })
       .catch((err: unknown) => {

@@ -74,6 +74,8 @@ This document defines how `services/api` (NestJS) and `services/ai` (FastAPI + L
 }
 ```
 
+Phase 1 list endpoints use `limit`/`offset` pagination: `GET /v1/workspaces` and `GET /v1/workspaces/{workspaceId}/notes` return `data: { items, total, limit, offset }` (default `limit=50`, max `100`). `GET /v1/workspaces/{workspaceId}/members` and `GET .../collections` return plain arrays. Exact query parameters (`q`, `sort`, `collectionId`) are defined in [`packages/contracts/openapi/public.v1.yaml`](../packages/contracts/openapi/public.v1.yaml).
+
 ### Unified error envelope (both services)
 
 ```json
@@ -110,6 +112,10 @@ Rules (see [ADR-0005](adr/ADR-0005-cross-service-conventions.md)):
 | 429  | `RATE_LIMITED`           | Provider or service quota reached                                  |
 | 503  | `DEPENDENCY_UNAVAILABLE` | Vector DB, object storage, LLM provider, or Redis unavailable      |
 | 500  | `INTERNAL_ERROR`         | Unexpected server error                                            |
+
+### Phase 1 rate limiting
+
+`POST /v1/auth/register` and `POST /v1/auth/login` apply a Redis fixed-window rate limit per IP and action (default 20 requests per 60 seconds; `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECONDS`). Blocked requests receive `429 RATE_LIMITED` with `Retry-After`. The limiter fails open if Redis is unavailable while `/v1/health/ready` reports `DEPENDENCY_UNAVAILABLE`.
 
 ## 6. Logging and Tracing Conventions
 

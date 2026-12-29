@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
   ERROR_CODES,
   type UpdateWorkspaceRequest,
   type Workspace,
+  type WorkspaceListResult,
   type WorkspaceMember,
   type WorkspaceRole,
 } from '@studyflow/contracts';
@@ -18,12 +20,21 @@ export const ROLE_RANK: Record<WorkspaceRole, number> = {
   OWNER: 4,
 };
 
+const LAST_OWNER_MESSAGE = 'A workspace must keep at least one owner.';
+
 interface WorkspaceRow {
   id: string;
   name: string;
   description: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+interface MemberRow {
+  id: string;
+  role: WorkspaceRole;
+  createdAt: Date;
+  user: { id: string; email: string; displayName: string; createdAt: Date };
 }
 
 function toWorkspace(row: WorkspaceRow, role: WorkspaceRole): Workspace {
@@ -34,6 +45,15 @@ function toWorkspace(row: WorkspaceRow, role: WorkspaceRole): Workspace {
     role,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toMember(row: MemberRow): WorkspaceMember {
+  return {
+    id: row.id,
+    role: row.role,
+    user: toPublicUser(row.user),
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
@@ -74,13 +94,37 @@ export class WorkspacesService {
     return membership.role;
   }
 
-  async list(userId: string): Promise<Workspace[]> {
-    const rows = await this.prisma.workspace.findMany({
-      where: { members: { some: { userId } } },
-      include: { members: { where: { userId }, select: { role: true } } },
-      orderBy: { updatedAt: 'desc' },
-    });
-    return rows.map((row) => toWorkspace(row, row.members[0]?.role ?? 'VIEWER'));
+  async list(
+    userId: string,
+    query: { q?: string; limit: number; offset: number }
+  ): Promise<WorkspaceListResult> {
+    const where: Prisma.WorkspaceWhereInput = {
+      members: { some: { userId } },
+      ...(query.q
+        ? {
+            OR: [
+              { name: { contains: query.q, mode: 'insensitive' } },
+              { description: { contains: query.q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.workspace.findMany({
+        where,
+        include: { members: { where: { userId }, select: { role: true } } },
+        orderBy: { updatedAt: 'desc' },
+        skip: query.offset,
+        take: query.limit,
+      }),
+      this.prisma.workspace.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => toWorkspace(row, row.members[0]?.role ?? 'VIEWER')),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
   }
 
   async create(
@@ -135,11 +179,141 @@ export class WorkspacesService {
       include: { user: true },
       orderBy: { createdAt: 'asc' },
     });
-    return rows.map((row) => ({
-      id: row.id,
-      role: row.role,
-      user: toPublicUser(row.user),
-      createdAt: row.createdAt.toISOString(),
-    }));
+    return rows.map(toMember);
+  }
+
+  async addMember(
+    actorId: string,
+    workspaceId: string,
+    input: { email: string; role: 'ADMIN' | 'EDITOR' | 'VIEWER' }
+  ): Promise<WorkspaceMember> {
+    const actorRole = await this.requireMembership(workspaceId, actorId, 'ADMIN');
+    if (actorRole !== 'OWNER' && ROLE_RANK[input.role] >= ROLE_RANK[actorRole]) {
+      throw new AppException(
+        ERROR_CODES.FORBIDDEN,
+        'Your role does not allow assigning this role.',
+        403
+      );
+    }
+    const user = await this.prisma.user.findUnique({ where: { email: input.email } });
+    if (!user) {
+      throw new AppException(
+        ERROR_CODES.VALIDATION_FAILED,
+        'No account exists for this email address.',
+        422,
+        { details: { fields: { email: ['No account exists for this email address.'] } } }
+      );
+    }
+    const existing = await this.prisma.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId, userId: user.id } },
+    });
+    if (existing) {
+      throw new AppException(
+        ERROR_CODES.CONFLICT,
+        'This user is already a member of the workspace.',
+        409
+      );
+    }
+    try {
+      const row = await this.prisma.workspaceMember.create({
+        data: { id: generateId('mem'), workspaceId, userId: user.id, role: input.role },
+        include: { user: true },
+      });
+      return toMember(row);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new AppException(
+          ERROR_CODES.CONFLICT,
+          'This user is already a member of the workspace.',
+          409
+        );
+      }
+      throw error;
+    }
+  }
+
+  async updateMember(
+    actorId: string,
+    workspaceId: string,
+    memberId: string,
+    input: { role: WorkspaceRole }
+  ): Promise<WorkspaceMember> {
+    const actorRole = await this.requireMembership(workspaceId, actorId, 'ADMIN');
+    const target = await this.prisma.workspaceMember.findUnique({ where: { id: memberId } });
+    if (!target || target.workspaceId !== workspaceId) {
+      throw new AppException(ERROR_CODES.NOT_FOUND, 'Workspace member not found.', 404);
+    }
+    if (actorRole !== 'OWNER' && ROLE_RANK[target.role] >= ROLE_RANK[actorRole]) {
+      throw new AppException(
+        ERROR_CODES.FORBIDDEN,
+        'Your role does not allow managing this member.',
+        403
+      );
+    }
+    if (actorRole !== 'OWNER' && ROLE_RANK[input.role] >= ROLE_RANK[actorRole]) {
+      throw new AppException(
+        ERROR_CODES.FORBIDDEN,
+        'Your role does not allow assigning this role.',
+        403
+      );
+    }
+    if (target.role === input.role) {
+      const row = await this.prisma.workspaceMember.findUnique({
+        where: { id: memberId },
+        include: { user: true },
+      });
+      if (!row) {
+        throw new AppException(ERROR_CODES.NOT_FOUND, 'Workspace member not found.', 404);
+      }
+      return toMember(row);
+    }
+    const row = await this.prisma.$transaction(async (tx) => {
+      if (target.role === 'OWNER' && input.role !== 'OWNER') {
+        const owners = await tx.workspaceMember.count({ where: { workspaceId, role: 'OWNER' } });
+        if (owners <= 1) {
+          throw new AppException(ERROR_CODES.CONFLICT, LAST_OWNER_MESSAGE, 409);
+        }
+      }
+      return tx.workspaceMember.update({
+        where: { id: memberId },
+        data: { role: input.role },
+        include: { user: true },
+      });
+    });
+    return toMember(row);
+  }
+
+  async removeMember(actorId: string, workspaceId: string, memberId: string): Promise<void> {
+    const actorRole = await this.requireMembership(workspaceId, actorId, 'VIEWER');
+    const target = await this.prisma.workspaceMember.findUnique({ where: { id: memberId } });
+    if (!target || target.workspaceId !== workspaceId) {
+      throw new AppException(ERROR_CODES.NOT_FOUND, 'Workspace member not found.', 404);
+    }
+    const isSelf = target.userId === actorId;
+    if (!isSelf) {
+      if (ROLE_RANK[actorRole] < ROLE_RANK.ADMIN) {
+        throw new AppException(
+          ERROR_CODES.FORBIDDEN,
+          'Your role does not allow managing this member.',
+          403
+        );
+      }
+      if (actorRole !== 'OWNER' && ROLE_RANK[target.role] >= ROLE_RANK[actorRole]) {
+        throw new AppException(
+          ERROR_CODES.FORBIDDEN,
+          'Your role does not allow managing this member.',
+          403
+        );
+      }
+    }
+    await this.prisma.$transaction(async (tx) => {
+      if (target.role === 'OWNER') {
+        const owners = await tx.workspaceMember.count({ where: { workspaceId, role: 'OWNER' } });
+        if (owners <= 1) {
+          throw new AppException(ERROR_CODES.CONFLICT, LAST_OWNER_MESSAGE, 409);
+        }
+      }
+      await tx.workspaceMember.delete({ where: { id: memberId } });
+    });
   }
 }

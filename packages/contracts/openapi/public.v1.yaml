@@ -116,9 +116,20 @@ paths:
       operationId: listWorkspaces
       tags: [Workspaces]
       summary: List workspaces the current user belongs to
+      description: Paginated, newest-updated first. `q` searches name and description.
       security:
         - sessionCookie: []
         - bearerSession: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search on workspace name and description.
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: Workspace list
@@ -242,6 +253,88 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    post:
+      operationId: addWorkspaceMember
+      tags: [Workspaces]
+      summary: Add an existing user to the workspace by email (admin or owner)
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddWorkspaceMemberRequest'
+      responses:
+        '201':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceMemberEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/workspaces/{workspaceId}/members/{memberId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/MemberId'
+    patch:
+      operationId: updateWorkspaceMember
+      tags: [Workspaces]
+      summary: Change a member's role (admin or owner; at least one owner must remain)
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceMemberRequest'
+      responses:
+        '200':
+          description: Member role updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceMemberEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: removeWorkspaceMember
+      tags: [Workspaces]
+      summary: Remove a member, or leave the workspace yourself (at least one owner must remain)
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '204':
+          description: Member removed
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/workspaces/{workspaceId}/collections:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
@@ -357,6 +450,22 @@ paths:
           required: false
           schema:
             type: string
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search on note titles.
+          schema:
+            type: string
+            maxLength: 200
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [updated_desc, updated_asc, title_asc]
+            default: updated_desc
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: Note list
@@ -496,6 +605,29 @@ components:
       required: true
       schema:
         type: string
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
   responses:
     Unauthenticated:
       description: Missing or invalid credentials
@@ -824,9 +956,7 @@ components:
       required: [data, meta]
       properties:
         data:
-          type: array
-          items:
-            $ref: '#/components/schemas/Workspace'
+          $ref: '#/components/schemas/PaginatedWorkspaces'
         meta:
           $ref: '#/components/schemas/Meta'
     WorkspaceMemberListEnvelope:
@@ -870,8 +1000,68 @@ components:
       required: [data, meta]
       properties:
         data:
+          $ref: '#/components/schemas/PaginatedNotes'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    WorkspaceMemberEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/WorkspaceMember'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    AddWorkspaceMemberRequest:
+      type: object
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [ADMIN, EDITOR, VIEWER]
+    UpdateWorkspaceMemberRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/WorkspaceRole'
+    PaginationMeta:
+      type: object
+      required: [total, limit, offset]
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+    PaginatedWorkspaces:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workspace'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+    PaginatedNotes:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
           type: array
           items:
             $ref: '#/components/schemas/NoteSummary'
-        meta:
-          $ref: '#/components/schemas/Meta'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer

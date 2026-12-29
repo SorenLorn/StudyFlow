@@ -11,11 +11,13 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import type { Note, NoteSummary } from '@studyflow/contracts';
+import type { Note, NoteListResult } from '@studyflow/contracts';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { resolvePagination } from '../common/dto/pagination-query.dto';
 import { CreateNoteDto } from './dto/create-note.dto';
+import { ListNotesQueryDto } from './dto/list-notes-query.dto';
 import { UpdateNoteDto } from './dto/update-note.dto';
 import { NotesService } from './notes.service';
 
@@ -28,9 +30,14 @@ export class NotesController {
   list(
     @CurrentUser() user: AuthenticatedUser,
     @Param('workspaceId') workspaceId: string,
-    @Query('collectionId') collectionId?: string
-  ): Promise<NoteSummary[]> {
-    return this.notes.list(user.id, workspaceId, collectionId || undefined);
+    @Query() query: ListNotesQueryDto
+  ): Promise<NoteListResult> {
+    return this.notes.list(user.id, workspaceId, {
+      collectionId: query.collectionId || undefined,
+      q: query.q || undefined,
+      sort: query.sort ?? 'updated_desc',
+      ...resolvePagination(query),
+    });
   }
 
   @Post()

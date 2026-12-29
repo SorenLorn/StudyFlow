@@ -25,6 +25,12 @@ CSRF protection relies on `SameSite=Lax` plus the CORS allowlist for Phase 1; de
 - Self-service password reset, email verification, OAuth, and workspace invitations are not implemented; they remain planned follow-ups.
 - The existing `JWT_SECRET` / `JWT_EXPIRES_IN` placeholders in `.env.example` are unused by the current implementation.
 
+## Phase 1 Completion Addendum
+
+- **Rate limiting:** `POST /v1/auth/register` and `POST /v1/auth/login` are protected by a Redis-backed fixed-window rate limiter (default 20 requests per 60 seconds per IP and action; `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECONDS`). Exceeding it returns `429 RATE_LIMITED` with `Retry-After`. The limiter fails open if Redis is unavailable while readiness still reports Redis as unavailable.
+- **CSRF evaluation:** cookie sessions keep `SameSite=Lax` and the `CORS_ORIGINS` allowlist; no cross-site cookie-authenticated write flow exists in Phase 1. Dedicated CSRF tokens are required before adding any cross-site cookie flow or a public deployment.
+- **Not implemented:** password reset and email verification require an email provider decision and remain planned; the `JWT_*` placeholders stay unused.
+
 ## Alternatives Considered
 
 - **JWT access tokens only:** revocation is harder and requires key/secret management before it is needed; the `JWT_*` placeholders can be revisited if stateless verification becomes necessary.

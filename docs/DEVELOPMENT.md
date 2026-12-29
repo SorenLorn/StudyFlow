@@ -127,20 +127,20 @@ pnpm dev:api
 pnpm dev:web
 ```
 
-| Workspace                | Command                                            | Status                                                     |
-| ------------------------ | -------------------------------------------------- | ---------------------------------------------------------- |
-| `packages/contracts`     | `pnpm --filter @studyflow/contracts build`         | Phase 1 — implemented                                      |
-| `packages/sdk`           | `pnpm --filter @studyflow/sdk build`               | Phase 1 — implemented                                      |
-| `packages/ui`            | `pnpm --filter @studyflow/ui build`                | Phase 1 — implemented                                      |
-| `services/api` (NestJS)  | `pnpm --filter @studyflow/api start:dev`           | Phase 1 — implemented                                      |
-| `apps/web` (Next.js)     | `pnpm --filter @studyflow/web dev`                 | Phase 1 — implemented                                      |
-| API unit tests           | `pnpm --filter @studyflow/api test`                | Phase 1 — verified (12)                                    |
-| API e2e tests            | `pnpm --filter @studyflow/api test:e2e`            | Phase 1 — verified (15); creates/migrates `studyflow_test` |
-| `services/ai` (FastAPI)  | `uv run uvicorn app.main:app --reload --port 8000` | Phase 2 — planned                                          |
-| `apps/desktop` (Tauri 2) | `pnpm --filter @studyflow/desktop tauri dev`       | Phase 5 — planned                                          |
-| `apps/mobile` (Expo)     | `pnpm --filter @studyflow/mobile start`            | Phase 5 — planned                                          |
+| Workspace                | Command                                            | Status                                                                                            |
+| ------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `packages/contracts`     | `pnpm --filter @studyflow/contracts build`         | Phase 1 — implemented                                                                             |
+| `packages/sdk`           | `pnpm --filter @studyflow/sdk build`               | Phase 1 — implemented                                                                             |
+| `packages/ui`            | `pnpm --filter @studyflow/ui build`                | Phase 1 — implemented                                                                             |
+| `services/api` (NestJS)  | `pnpm --filter @studyflow/api start:dev`           | Phase 1 — implemented                                                                             |
+| `apps/web` (Next.js)     | `pnpm --filter @studyflow/web dev`                 | Phase 1 — implemented                                                                             |
+| API unit tests           | `pnpm --filter @studyflow/api test`                | Phase 1 — verified (15)                                                                           |
+| API e2e tests            | `pnpm --filter @studyflow/api test:e2e`            | Phase 1 — verified (20); needs PostgreSQL + Redis from Compose; creates/migrates `studyflow_test` |
+| `services/ai` (FastAPI)  | `uv run uvicorn app.main:app --reload --port 8000` | Phase 2 — planned                                                                                 |
+| `apps/desktop` (Tauri 2) | `pnpm --filter @studyflow/desktop tauri dev`       | Phase 5 — planned                                                                                 |
+| `apps/mobile` (Expo)     | `pnpm --filter @studyflow/mobile start`            | Phase 5 — planned                                                                                 |
 
-Authentication uses an `HttpOnly` session cookie or `Authorization: Bearer <token>` (ADR-0006). `NEXT_PUBLIC_API_URL` overrides the API origin used by the web client (default `http://localhost:3001`).
+Authentication uses an `HttpOnly` session cookie or `Authorization: Bearer <token>` (ADR-0006). `NEXT_PUBLIC_API_URL` overrides the API origin used by the web client (default `http://localhost:3001`). Auth endpoints are rate limited through Redis (`AUTH_RATE_LIMIT_MAX` default 20 per `AUTH_RATE_LIMIT_WINDOW_SECONDS` = 60, per IP and action); `/v1/health/ready` checks both PostgreSQL and Redis.
 
 Port allocation (defaults in `.env.example`):
 
@@ -181,9 +181,9 @@ Baseline workflow: `.github/workflows/ci.yml`
 - Runs on pushes and pull requests targeting `main`.
 - Uses pnpm `10.34.10` and Node.js 22 with `pnpm install --frozen-lockfile`.
 - Runs `pnpm check`, `pnpm lint`, and `pnpm format:check`.
-- No database services or application builds yet.
+- `api-tests` job: starts PostgreSQL (`pgvector/pgvector:pg16` on 5433) and Redis (`redis:7-alpine` on 6379) service containers, builds shared packages, generates the Prisma client, and runs `pnpm test:api` (unit + e2e).
 
-Additional workflows (API unit/integration tests with a PostgreSQL service container, contract checks, Docker image builds, Python checks with uv) are **Planned** and require a CI workflow change. API tests already pass locally (`pnpm test:api`).
+Additional workflows (contract compatibility checks, Docker image builds, Python checks with uv) are **Planned**.
 
 ## 9. Troubleshooting
 

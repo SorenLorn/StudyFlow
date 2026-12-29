@@ -113,7 +113,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List workspaces the current user belongs to */
+        /**
+         * List workspaces the current user belongs to
+         * @description Paginated, newest-updated first. `q` searches name and description.
+         */
         get: operations["listWorkspaces"];
         put?: never;
         /** Create a workspace; the caller becomes its owner */
@@ -157,11 +160,33 @@ export interface paths {
         /** List workspace members */
         get: operations["listWorkspaceMembers"];
         put?: never;
-        post?: never;
+        /** Add an existing user to the workspace by email (admin or owner) */
+        post: operations["addWorkspaceMember"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspaceId}/members/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                memberId: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member, or leave the workspace yourself (at least one owner must remain) */
+        delete: operations["removeWorkspaceMember"];
+        options?: never;
+        head?: never;
+        /** Change a member's role (admin or owner; at least one owner must remain) */
+        patch: operations["updateWorkspaceMember"];
         trace?: never;
     };
     "/v1/workspaces/{workspaceId}/collections": {
@@ -394,7 +419,7 @@ export interface components {
             meta: components["schemas"]["Meta"];
         };
         WorkspaceListEnvelope: {
-            data: components["schemas"]["Workspace"][];
+            data: components["schemas"]["PaginatedWorkspaces"];
             meta: components["schemas"]["Meta"];
         };
         WorkspaceMemberListEnvelope: {
@@ -414,8 +439,38 @@ export interface components {
             meta: components["schemas"]["Meta"];
         };
         NoteListEnvelope: {
-            data: components["schemas"]["NoteSummary"][];
+            data: components["schemas"]["PaginatedNotes"];
             meta: components["schemas"]["Meta"];
+        };
+        WorkspaceMemberEnvelope: {
+            data: components["schemas"]["WorkspaceMember"];
+            meta: components["schemas"]["Meta"];
+        };
+        AddWorkspaceMemberRequest: {
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            role: "ADMIN" | "EDITOR" | "VIEWER";
+        };
+        UpdateWorkspaceMemberRequest: {
+            role: components["schemas"]["WorkspaceRole"];
+        };
+        PaginationMeta: {
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        PaginatedWorkspaces: {
+            items: components["schemas"]["Workspace"][];
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        PaginatedNotes: {
+            items: components["schemas"]["NoteSummary"][];
+            total: number;
+            limit: number;
+            offset: number;
         };
     };
     responses: {
@@ -478,6 +533,9 @@ export interface components {
         WorkspaceId: string;
         CollectionId: string;
         NoteId: string;
+        MemberId: string;
+        Limit: number;
+        Offset: number;
     };
     requestBodies: never;
     headers: never;
@@ -619,7 +677,12 @@ export interface operations {
     };
     listWorkspaces: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Case-insensitive search on workspace name and description. */
+                q?: string;
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -767,6 +830,94 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    addWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddWorkspaceMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Member added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMemberEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    removeWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                memberId: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                memberId: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Member role updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMemberEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     listCollections: {
         parameters: {
             query?: never;
@@ -881,6 +1032,11 @@ export interface operations {
         parameters: {
             query?: {
                 collectionId?: string;
+                /** @description Case-insensitive search on note titles. */
+                q?: string;
+                sort?: "updated_desc" | "updated_asc" | "title_asc";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
             };
             header?: never;
             path: {

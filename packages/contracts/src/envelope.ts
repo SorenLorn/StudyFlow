@@ -50,9 +50,22 @@ export type RegisterRequest = ApiSchemas['RegisterRequest'];
 export type LoginRequest = ApiSchemas['LoginRequest'];
 export type CreateWorkspaceRequest = ApiSchemas['CreateWorkspaceRequest'];
 export type UpdateWorkspaceRequest = ApiSchemas['UpdateWorkspaceRequest'];
+export type AddWorkspaceMemberRequest = ApiSchemas['AddWorkspaceMemberRequest'];
+export type UpdateWorkspaceMemberRequest = ApiSchemas['UpdateWorkspaceMemberRequest'];
 export type CreateCollectionRequest = ApiSchemas['CreateCollectionRequest'];
 export type UpdateCollectionRequest = ApiSchemas['UpdateCollectionRequest'];
 export type CreateNoteRequest = ApiSchemas['CreateNoteRequest'];
 export type UpdateNoteRequest = ApiSchemas['UpdateNoteRequest'];
 export type HealthStatus = ApiSchemas['Health'];
 export type ReadinessStatus = ApiSchemas['Readiness'];
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export type WorkspaceListResult = Paginated<Workspace>;
+export type NoteListResult = Paginated<NoteSummary>;
+export type NoteSort = 'updated_desc' | 'updated_asc' | 'title_asc';

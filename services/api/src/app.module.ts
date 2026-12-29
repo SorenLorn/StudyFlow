@@ -6,6 +6,7 @@ import { AppConfigModule } from './config/app-config';
 import { HealthModule } from './health/health.module';
 import { NotesModule } from './notes/notes.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { RedisModule } from './redis/redis.module';
 import { WorkspacesModule } from './workspaces/workspaces.module';
 
 @Module({
@@ -16,6 +17,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     }),
     AppConfigModule,
     PrismaModule,
+    RedisModule,
     HealthModule,
     AuthModule,
     WorkspacesModule,

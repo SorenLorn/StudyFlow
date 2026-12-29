@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
   ERROR_CODES,
   type CreateNoteRequest,
   type Note,
+  type NoteListResult,
+  type NoteSort,
   type NoteSummary,
   type UpdateNoteRequest,
 } from '@studyflow/contracts';
@@ -52,16 +55,44 @@ export class NotesService {
     private readonly workspaces: WorkspacesService
   ) {}
 
-  async list(userId: string, workspaceId: string, collectionId?: string): Promise<NoteSummary[]> {
+  async list(
+    userId: string,
+    workspaceId: string,
+    query: {
+      collectionId?: string;
+      q?: string;
+      sort: NoteSort;
+      limit: number;
+      offset: number;
+    }
+  ): Promise<NoteListResult> {
     await this.workspaces.requireMembership(workspaceId, userId, 'VIEWER');
-    const rows = await this.prisma.note.findMany({
-      where: {
-        workspaceId,
-        ...(collectionId ? { collectionId } : {}),
-      },
-      orderBy: { updatedAt: 'desc' },
-    });
-    return rows.map(toNoteSummary);
+    const where: Prisma.NoteWhereInput = {
+      workspaceId,
+      ...(query.collectionId ? { collectionId: query.collectionId } : {}),
+      ...(query.q ? { title: { contains: query.q, mode: 'insensitive' } } : {}),
+    };
+    const orderBy: Prisma.NoteOrderByWithRelationInput =
+      query.sort === 'updated_asc'
+        ? { updatedAt: 'asc' }
+        : query.sort === 'title_asc'
+          ? { title: 'asc' }
+          : { updatedAt: 'desc' };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.note.findMany({
+        where,
+        orderBy,
+        skip: query.offset,
+        take: query.limit,
+      }),
+      this.prisma.note.count({ where }),
+    ]);
+    return {
+      items: rows.map(toNoteSummary),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
   }
 
   async create(userId: string, workspaceId: string, input: CreateNoteRequest): Promise<Note> {

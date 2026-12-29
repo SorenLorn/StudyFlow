@@ -10,15 +10,23 @@ export interface AppConfig {
   database: {
     url: string;
   };
+  redis: {
+    url: string;
+  };
   session: {
     cookieName: string;
     ttlMs: number;
     secure: boolean;
   };
+  authRateLimit: {
+    max: number;
+    windowSeconds: number;
+  };
 }
 
 const DEFAULT_DATABASE_URL = 'postgresql://studyflow:studyflow_dev@localhost:5433/studyflow';
 const DEFAULT_SESSION_TTL_DAYS = 30;
+const DEFAULT_REDIS_URL = 'redis://localhost:6379';
 
 function parsePositiveInt(value: string | undefined, fallback: number): number {
   if (!value) return fallback;
@@ -45,6 +53,13 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     corsOrigins,
     database: {
       url: env.DATABASE_URL ?? DEFAULT_DATABASE_URL,
+    },
+    redis: {
+      url: env.REDIS_URL ?? DEFAULT_REDIS_URL,
+    },
+    authRateLimit: {
+      max: parsePositiveInt(env.AUTH_RATE_LIMIT_MAX, 20),
+      windowSeconds: parsePositiveInt(env.AUTH_RATE_LIMIT_WINDOW_SECONDS, 60),
     },
     session: {
       cookieName: env.SESSION_COOKIE_NAME ?? 'studyflow_session',

@@ -24,16 +24,16 @@ The project takes inspiration from the functional breadth of modern AI study wor
 
 ## Feature Roadmap
 
-| Module                              | Description                                                                                            | Status                                                                                                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **Knowledge Management**            | Workspaces, collections, Markdown notes, tags, backlinks, attachments, import/export.                  | **Partial (Phase 1)** — workspaces, collections, versioned Markdown notes; tags/backlinks/import/export planned                     |
-| **Document Ingestion & RAG**        | Chunking, embeddings, hybrid retrieval (vector + keyword), citation-backed answers, re-indexing.       | Planned (Phase 2)                                                                                                                   |
-| **AI Agents & Tutor**               | LangGraph-based study agents: explainer, Socratic tutor, quiz generator, reviewer, research assistant. | Planned (Phase 3)                                                                                                                   |
-| **Personalized Learning Workflows** | Study plans, spaced repetition scheduling, progress tracking, mastery analytics.                       | Planned (Phase 4)                                                                                                                   |
-| **Cross-Platform Clients**          | Web (Next.js), Desktop (Tauri 2 + Rust), Mobile (React Native + Expo).                                 | Web shell implemented (Phase 1); Desktop/Mobile planned (Phase 5)                                                                   |
-| **Authentication & Workspaces**     | User accounts, workspace membership, roles, and secure session management.                             | **Partial (Phase 1)** — email/password accounts, opaque sessions, membership + roles (invitations and role management APIs planned) |
-| **Sync & Offline Support**          | Local persistence and conflict-aware synchronization for Desktop and Mobile.                           | Planned (Phase 5)                                                                                                                   |
-| **Observability & Evaluation**      | Request tracing, AI run logs, retrieval evaluation hooks, usage analytics.                             | Partial — request IDs + structured access logs; OpenTelemetry/metrics/AI eval planned (Phase 6)                                     |
+| Module                              | Description                                                                                            | Status                                                                                                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Knowledge Management**            | Workspaces, collections, Markdown notes, tags, backlinks, attachments, import/export.                  | **Partial (Phase 1)** — workspaces, collections, versioned Markdown notes, workspace member roles, list search/pagination; tags/backlinks/import/export planned               |
+| **Document Ingestion & RAG**        | Chunking, embeddings, hybrid retrieval (vector + keyword), citation-backed answers, re-indexing.       | Planned (Phase 2)                                                                                                                                                             |
+| **AI Agents & Tutor**               | LangGraph-based study agents: explainer, Socratic tutor, quiz generator, reviewer, research assistant. | Planned (Phase 3)                                                                                                                                                             |
+| **Personalized Learning Workflows** | Study plans, spaced repetition scheduling, progress tracking, mastery analytics.                       | Planned (Phase 4)                                                                                                                                                             |
+| **Cross-Platform Clients**          | Web (Next.js), Desktop (Tauri 2 + Rust), Mobile (React Native + Expo).                                 | Web shell implemented (Phase 1); Desktop/Mobile planned (Phase 5)                                                                                                             |
+| **Authentication & Workspaces**     | User accounts, workspace membership, roles, and secure session management.                             | **Partial (Phase 1)** — email/password accounts, opaque sessions, membership + role management API, Redis auth rate limiting; member management UI and password reset planned |
+| **Sync & Offline Support**          | Local persistence and conflict-aware synchronization for Desktop and Mobile.                           | Planned (Phase 5)                                                                                                                                                             |
+| **Observability & Evaluation**      | Request tracing, AI run logs, retrieval evaluation hooks, usage analytics.                             | Partial — request IDs + structured access logs; OpenTelemetry/metrics/AI eval planned (Phase 6)                                                                               |
 
 ## Technical Architecture
 
@@ -194,11 +194,11 @@ Open http://localhost:3000, create an account, create a workspace, and start wri
 pnpm check                      # repository skeleton + workspace boundary checks
 pnpm lint                       # ESLint
 pnpm format:check               # Prettier
-pnpm test:api                   # API unit tests + e2e tests (requires PostgreSQL on localhost:5433)
+pnpm test:api                   # API unit tests + e2e tests (requires PostgreSQL on 5433 and Redis on 6379)
 pnpm run build                  # contracts + sdk + ui + api + web
 ```
 
-`pnpm test:api` creates and migrates a dedicated `studyflow_test` database automatically. See [PHASE_1_REPORT.md](PHASE_1_REPORT.md) for the latest verification results and known gaps.
+`pnpm test:api` creates and migrates a dedicated `studyflow_test` database automatically and requires the Redis container for rate-limit tests. See [PHASE_1_REPORT.md](PHASE_1_REPORT.md) for the latest verification results and known gaps.
 
 ## Documentation
 
@@ -218,19 +218,19 @@ StudyFlow is designed for close two-maintainer collaboration with room for commu
 
 ## Project Status
 
-| Area                                                             | Current State                                                                |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| GitHub repository & metadata                                     | Initialized                                                                  |
-| Documentation and architecture docs                              | Updated for Phase 1                                                          |
-| ADR directory                                                    | ADR-0001 – ADR-0007                                                          |
-| pnpm workspace & shared TS/ESLint/Prettier config                | Initialized                                                                  |
-| Repository skeleton & boundary check                             | Updated and verified (`pnpm check`)                                          |
-| Infrastructure Docker Compose (PostgreSQL, Redis, Qdrant, MinIO) | Verified locally — all containers healthy                                    |
-| `packages/contracts`, `packages/sdk`, `packages/ui`              | Implemented (Phase 1)                                                        |
-| `services/api` (NestJS + Prisma)                                 | Implemented (Phase 1) — auth, workspaces, collections, notes, health         |
-| `apps/web` (Next.js)                                             | Implemented (Phase 1) — login, workspaces, collections, Markdown note editor |
-| Automated tests                                                  | API unit (12) + e2e (15) passing locally; CI test wiring pending             |
-| AI service, RAG, agents, Desktop, Mobile                         | Not started — Planned (Phase 2+)                                             |
+| Area                                                             | Current State                                                                                                                        |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| GitHub repository & metadata                                     | Initialized                                                                                                                          |
+| Documentation and architecture docs                              | Updated for Phase 1                                                                                                                  |
+| ADR directory                                                    | ADR-0001 – ADR-0007                                                                                                                  |
+| pnpm workspace & shared TS/ESLint/Prettier config                | Initialized                                                                                                                          |
+| Repository skeleton & boundary check                             | Updated and verified (`pnpm check`)                                                                                                  |
+| Infrastructure Docker Compose (PostgreSQL, Redis, Qdrant, MinIO) | Verified locally — all containers healthy                                                                                            |
+| `packages/contracts`, `packages/sdk`, `packages/ui`              | Implemented (Phase 1)                                                                                                                |
+| `services/api` (NestJS + Prisma)                                 | Implemented (Phase 1) — auth + rate limiting, workspaces, members, collections, notes (pagination/search), health (Postgres + Redis) |
+| `apps/web` (Next.js)                                             | Implemented (Phase 1) — login, workspaces, collections, Markdown note editor                                                         |
+| Automated tests                                                  | API unit (15) + e2e (20) passing locally; CI test wiring pending                                                                     |
+| AI service, RAG, agents, Desktop, Mobile                         | Not started — Planned (Phase 2+)                                                                                                     |
 
 ## License
 

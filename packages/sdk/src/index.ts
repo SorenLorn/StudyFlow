@@ -1,5 +1,6 @@
 import {
   ERROR_CODES,
+  type AddWorkspaceMemberRequest,
   type AuthSession,
   type Collection,
   type CreateCollectionRequest,
@@ -8,14 +9,17 @@ import {
   type HealthStatus,
   type LoginRequest,
   type Note,
-  type NoteSummary,
+  type NoteListResult,
+  type NoteSort,
   type ReadinessStatus,
   type RegisterRequest,
   type UpdateCollectionRequest,
   type UpdateNoteRequest,
+  type UpdateWorkspaceMemberRequest,
   type UpdateWorkspaceRequest,
   type User,
   type Workspace,
+  type WorkspaceListResult,
   type WorkspaceMember,
 } from '@studyflow/contracts';
 
@@ -68,7 +72,7 @@ export function isStudyFlowApiError(error: unknown): error is StudyFlowApiError 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
-  query?: Record<string, string | undefined | null>;
+  query?: Record<string, string | number | undefined | null>;
 }
 
 const STATUS_FALLBACK_CODES: Record<number, string> = {
@@ -110,7 +114,7 @@ class HttpCore {
     const url = new URL(this.baseUrl + path);
     if (options.query) {
       for (const [key, value] of Object.entries(options.query)) {
-        if (value !== undefined && value !== null) url.searchParams.set(key, value);
+        if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
       }
     }
 
@@ -213,12 +217,23 @@ export class StudyFlowClient {
   };
 
   readonly workspaces: {
-    list: () => Promise<Workspace[]>;
+    list: (params?: {
+      q?: string;
+      limit?: number;
+      offset?: number;
+    }) => Promise<WorkspaceListResult>;
     create: (input: CreateWorkspaceRequest) => Promise<Workspace>;
     get: (workspaceId: string) => Promise<Workspace>;
     update: (workspaceId: string, input: UpdateWorkspaceRequest) => Promise<Workspace>;
     remove: (workspaceId: string) => Promise<void>;
     members: (workspaceId: string) => Promise<WorkspaceMember[]>;
+    addMember: (workspaceId: string, input: AddWorkspaceMemberRequest) => Promise<WorkspaceMember>;
+    updateMember: (
+      workspaceId: string,
+      memberId: string,
+      input: UpdateWorkspaceMemberRequest
+    ) => Promise<WorkspaceMember>;
+    removeMember: (workspaceId: string, memberId: string) => Promise<void>;
   };
 
   readonly collections: {
@@ -233,7 +248,16 @@ export class StudyFlowClient {
   };
 
   readonly notes: {
-    list: (workspaceId: string, params?: { collectionId?: string }) => Promise<NoteSummary[]>;
+    list: (
+      workspaceId: string,
+      params?: {
+        collectionId?: string;
+        q?: string;
+        sort?: NoteSort;
+        limit?: number;
+        offset?: number;
+      }
+    ) => Promise<NoteListResult>;
     create: (workspaceId: string, input: CreateNoteRequest) => Promise<Note>;
     get: (workspaceId: string, noteId: string) => Promise<Note>;
     update: (workspaceId: string, noteId: string, input: UpdateNoteRequest) => Promise<Note>;
@@ -258,13 +282,27 @@ export class StudyFlowClient {
     };
 
     this.workspaces = {
-      list: () => http.request('/v1/workspaces'),
+      list: (params) =>
+        http.request('/v1/workspaces', {
+          query: { q: params?.q, limit: params?.limit, offset: params?.offset },
+        }),
       create: (input) => http.request('/v1/workspaces', { method: 'POST', body: input }),
       get: (workspaceId) => http.request(ws(workspaceId)),
       update: (workspaceId, input) =>
         http.request(ws(workspaceId), { method: 'PATCH', body: input }),
       remove: (workspaceId) => http.request(ws(workspaceId), { method: 'DELETE' }),
       members: (workspaceId) => http.request(`${ws(workspaceId)}/members`),
+      addMember: (workspaceId, input) =>
+        http.request(`${ws(workspaceId)}/members`, { method: 'POST', body: input }),
+      updateMember: (workspaceId, memberId, input) =>
+        http.request(`${ws(workspaceId)}/members/${encodeURIComponent(memberId)}`, {
+          method: 'PATCH',
+          body: input,
+        }),
+      removeMember: (workspaceId, memberId) =>
+        http.request(`${ws(workspaceId)}/members/${encodeURIComponent(memberId)}`, {
+          method: 'DELETE',
+        }),
     };
 
     this.collections = {
@@ -285,7 +323,13 @@ export class StudyFlowClient {
     this.notes = {
       list: (workspaceId, params) =>
         http.request(`${ws(workspaceId)}/notes`, {
-          query: { collectionId: params?.collectionId },
+          query: {
+            collectionId: params?.collectionId,
+            q: params?.q,
+            sort: params?.sort,
+            limit: params?.limit,
+            offset: params?.offset,
+          },
         }),
       create: (workspaceId, input) =>
         http.request(`${ws(workspaceId)}/notes`, { method: 'POST', body: input }),
@@ -309,6 +353,7 @@ export function createStudyFlowClient(options: StudyFlowClientOptions = {}): Stu
 }
 
 export type {
+  AddWorkspaceMemberRequest,
   AuthSession,
   Collection,
   CreateCollectionRequest,
@@ -317,15 +362,20 @@ export type {
   HealthStatus,
   LoginRequest,
   Note,
+  NoteListResult,
+  NoteSort,
   NoteSummary,
+  Paginated,
   ReadinessStatus,
   RegisterRequest,
   UpdateCollectionRequest,
   UpdateNoteRequest,
+  UpdateWorkspaceMemberRequest,
   UpdateWorkspaceRequest,
   User,
   Workspace,
+  WorkspaceListResult,
   WorkspaceMember,
-};
+} from '@studyflow/contracts';
 export { ERROR_CODES } from '@studyflow/contracts';
 export type { ErrorCode } from '@studyflow/contracts';

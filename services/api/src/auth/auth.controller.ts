@@ -13,6 +13,7 @@ import type { AuthSession, User } from '@studyflow/contracts';
 import type { Request, Response } from 'express';
 import { InjectAppConfig, type AppConfig } from '../config/app-config';
 import { AuthGuard } from './auth.guard';
+import { AuthRateLimitGuard } from './auth-rate-limit.guard';
 import { AuthService } from './auth.service';
 import type { AuthenticatedUser } from './auth.types';
 import { CurrentUser } from './current-user.decorator';
@@ -29,6 +30,7 @@ export class AuthController {
 
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
+  @UseGuards(AuthRateLimitGuard)
   async register(
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) response: Response
@@ -40,6 +42,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthRateLimitGuard)
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: Response
