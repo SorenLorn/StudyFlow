@@ -135,8 +135,10 @@ No container startup or health-check success is claimed. These items must be ver
 
 ### Remote GitHub Actions
 
-- Remote run status after pushing this phase: **pending / to be confirmed** (updated below after push).
-- CI job runs: `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm lint`, `pnpm format:check` on `ubuntu-latest` with Node.js 22.
+- Run for commit `89b9820`: **completed / success** — [CI run 52429028160](https://github.com/SorenLorn/StudyFlow/actions/runs/52429028160).
+- CI job steps executed: `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm lint`, `pnpm format:check` on `ubuntu-latest` with Node.js 22 and pnpm `10.34.10`.
+- Earlier baseline run for commit `33a3cbd` also succeeded ([run 52339160724](https://github.com/SorenLorn/StudyFlow/actions/runs/52339160724)).
+- The follow-up commit that updates this report re-runs the same CI workflow; the report content change does not alter code or configuration.
 
 ## 5. Remaining Risks and Unfinished Items
 
