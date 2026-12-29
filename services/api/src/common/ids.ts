@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-export type IdPrefix = 'usr' | 'ses' | 'mem' | 'ws' | 'col' | 'note' | 'doc';
+export type IdPrefix =
+  'usr' | 'ses' | 'mem' | 'ws' | 'col' | 'note' | 'doc' | 'run' | 'apr' | 'call';
 
 function encodeTime(timestampMs: number): string {
   let remaining = timestampMs;

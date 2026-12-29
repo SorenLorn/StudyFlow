@@ -40,6 +40,7 @@ model User {
   createdNotes      Note[]            @relation("NoteCreator")
   updatedNotes      Note[]            @relation("NoteUpdater")
   createdDocuments  Document[]        @relation("DocumentCreator")
+  aiRuns            AiRun[]
 
   @@map("users")
 }
@@ -70,6 +71,7 @@ model Workspace {
   collections Collection[]
   notes       Note[]
   documents   Document[]
+  aiRuns      AiRun[]
 
   @@index([createdById])
   @@map("workspaces")
@@ -138,6 +140,7 @@ model Document {
   sizeBytes        Int?           @map("size_bytes")
   storageKey       String?        @map("storage_key")
   status           DocumentStatus @default(PENDING)
+  failureReason    String?        @map("failure_reason")
   version          Int            @default(1)
   createdById      String         @map("created_by_id")
   createdAt        DateTime       @default(now()) @map("created_at")
@@ -150,4 +153,31 @@ model Document {
   @@index([workspaceId, updatedAt])
   @@index([collectionId])
   @@map("documents")
+}
+
+model AiRun {
+  id              String    @id
+  workspaceId     String    @map("workspace_id")
+  userId          String    @map("user_id")
+  agent           String
+  policy          String    @default("ask")
+  status          String    @default("RUNNING")
+  input           String
+  documentIds     Json?     @map("document_ids")
+  summary         String?
+  error           Json?
+  pendingApproval Json?     @map("pending_approval")
+  usage           Json?
+  idempotencyKey  String?   @map("idempotency_key")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  startedAt       DateTime? @map("started_at")
+  finishedAt      DateTime? @map("finished_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId, idempotencyKey])
+  @@index([workspaceId, createdAt])
+  @@map("ai_runs")
 }

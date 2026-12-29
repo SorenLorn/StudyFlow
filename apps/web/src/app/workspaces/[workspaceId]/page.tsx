@@ -266,6 +266,9 @@ export default function WorkspacePage() {
         <Link href="/workspaces" className="sf-back sf-topbar-back">
           ← All workspaces
         </Link>
+        <Link href={`/workspaces/${encodeURIComponent(workspaceId)}/chat`} className="sf-back">
+          AI Tutor →
+        </Link>
       </header>
 
       <div className="sf-workspace-layout">

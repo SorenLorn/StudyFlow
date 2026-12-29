@@ -1,6 +1,6 @@
 # TypeScript SDK (`packages/sdk`)
 
-> **Status:** Implemented (Phase 1). Covers the Phase 1 public API; SSE streaming helpers arrive with agent runs (Phase 3).
+> **Status:** Implemented (Phase 1 + S1). Covers the Phase 1 public API plus S0-frozen S1 surface: documents, agent runs (SSE + approvals + cancel), and review. SSE helper: `runs.subscribe` / `subscribeRun`.
 
 ## Usage
 
@@ -20,6 +20,8 @@ const note = await client.notes.create(workspaceId, { title: 'ATP synthase' });
 ## Features
 
 - Typed methods for health, auth, workspaces, collections, and notes, derived from `@studyflow/contracts`.
+- S1 additions: `documents` (`list`, `get`, `createUploadSlot`, `finalize`, `remove`), `runs` (`create`, `get`, `cancel`, `resolveApproval`, `subscribe`), and `review` (`due`, `answer`).
+- `runs.subscribe` / `subscribeRun` implements SSE parsing (`id`, `event`, `data`, `: ping`), `Last-Event-ID` reconnects, event-id dedupe, terminal-event stop, and `AbortController` cancellation.
 - `StudyFlowApiError` normalizes the unified error envelope (`code`, `status`, `retryable`, `details`, `requestId`) and network/timeout failures.
 - Configurable `baseUrl`, `fetch`, `credentials`, bearer `getToken`, extra headers, and request timeout.
 - Cookie (`credentials: 'include'`) and bearer token transports are both supported.
@@ -29,4 +31,5 @@ const note = await client.notes.create(workspaceId, { title: 'ATP synthase' });
 ```bash
 pnpm --filter @studyflow/sdk build
 pnpm --filter @studyflow/sdk typecheck
+pnpm --filter @studyflow/sdk test
 ```

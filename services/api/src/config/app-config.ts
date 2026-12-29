@@ -15,6 +15,11 @@ export interface AppConfig {
     ttlMs: number;
     secure: boolean;
   };
+  ai: {
+    serviceUrl: string;
+    internalToken: string;
+    timeoutMs: number;
+  };
 }
 
 const DEFAULT_DATABASE_URL = 'postgresql://studyflow:studyflow_dev@localhost:5433/studyflow';
@@ -50,6 +55,11 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       cookieName: env.SESSION_COOKIE_NAME ?? 'studyflow_session',
       ttlMs: ttlDays * 24 * 60 * 60 * 1000,
       secure: nodeEnv === 'production',
+    },
+    ai: {
+      serviceUrl: (env.AI_SERVICE_URL ?? 'http://localhost:8000').replace(/\/+$/, ''),
+      internalToken: env.INTERNAL_SERVICE_TOKEN ?? 'change-me-dev-internal-token',
+      timeoutMs: parsePositiveInt(env.AI_SERVICE_TIMEOUT_MS, 30000),
     },
   };
 }

@@ -1,6 +1,6 @@
 # StudyFlow Core API (`services/api`)
 
-> **Status:** Implemented (Phase 1) — NestJS API with PostgreSQL/Prisma, authentication, workspaces, collections, and notes.
+> **Status:** Implemented (Phase 1 + S1) — NestJS API with PostgreSQL/Prisma, authentication, workspaces, collections, notes, health, and `/v1/runs` proxy (SSE + approvals + cancel).
 
 ## Stack
 
@@ -17,6 +17,7 @@
 - `GET|POST .../collections`, `PATCH|DELETE .../collections/:collectionId`
 - `GET|POST .../notes`, `GET|PATCH|DELETE .../notes/:noteId` (optimistic concurrency via `version`)
 - Unified `{ data, meta }` success envelope, `{ error, meta }` error envelope, `X-Request-Id` propagation, structured access logs, validation errors as `422 VALIDATION_FAILED`.
+- S1 run endpoints: `POST /v1/runs` (optional `Idempotency-Key`, forwards `Authorization`, `X-Request-Id`, `X-Trace-Id`, `X-Workspace-Id` to `services/ai`), `GET /v1/runs/:runId`, `DELETE /v1/runs/:runId` (cancel), `POST /v1/runs/:runId/approvals`, `GET /v1/runs/:runId/stream` (SSE proxy + local `ai_runs` state tap). `AI_SERVICE_URL` and `INTERNAL_SERVICE_TOKEN` configure the upstream.
 
 The `documents` table exists in the Prisma schema for Phase 2 (file upload / ingestion); no document endpoints exist yet.
 
@@ -37,5 +38,4 @@ Configuration comes from environment variables (see `.env.example`); development
 ## Planned
 
 - Object storage uploads/downloads, document ingestion orchestration (Phase 2)
-- Redis-backed queues/rate limits, AI service client + SSE relay (Phase 2–3)
-- Learning plans, review schedules, sync APIs (Phase 4–5)
+- Review scheduling APIs and review tables (Phase 4)

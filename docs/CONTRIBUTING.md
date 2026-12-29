@@ -1,6 +1,6 @@
 # Contributing to StudyFlow
 
-Thank you for your interest in StudyFlow. The project is in Phase 0.2 (Engineering Infrastructure & Architecture Readiness), so contribution rules are intentionally lightweight but strict about quality and coordination.
+Thank you for your interest in StudyFlow. The project has completed Phase 1 (Workspace Foundation and Web MVP) and is preparing the S0 contract freeze (ADR-0008 Proposed, pending cross-approval). Contribution rules are intentionally lightweight but strict about quality and coordination.
 
 ## 1. Collaboration Model (Two Maintainers)
 

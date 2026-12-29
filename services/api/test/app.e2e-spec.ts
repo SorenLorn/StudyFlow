@@ -1,4 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Prisma } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -45,6 +46,7 @@ describe('StudyFlow API (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
 
+    await prisma.aiRun.deleteMany();
     await prisma.note.deleteMany();
     await prisma.document.deleteMany();
     await prisma.collection.deleteMany();
@@ -446,6 +448,283 @@ describe('StudyFlow API (e2e)', () => {
 
       const remainingNotes = await prisma.note.count({ where: { workspaceId } });
       expect(remainingNotes).toBe(0);
+    });
+  });
+
+  describe('agent runs', () => {
+    let owner: RegisteredUser;
+    let outsider: RegisteredUser;
+    let workspaceId: string;
+    const originalFetch = globalThis.fetch;
+    let fetchMock: jest.Mock;
+
+    function jsonResponse(data: unknown, status = 200): Response {
+      return new Response(JSON.stringify({ data, meta: { requestId: 'ai-req' } }), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    async function createRunRow(
+      overrides: Partial<Prisma.AiRunUncheckedCreateInput> = {}
+    ): Promise<string> {
+      const id = `run_test_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      await prisma.aiRun.create({
+        data: {
+          id,
+          workspaceId,
+          userId: owner.id,
+          agent: 'tutor',
+          policy: 'ask',
+          status: 'RUNNING',
+          input: 'Test input',
+          ...overrides,
+        },
+      });
+      return id;
+    }
+
+    beforeAll(async () => {
+      owner = await registerUser('Run Owner');
+      outsider = await registerUser('Run Outsider');
+      const response = await request(app.getHttpServer())
+        .post('/v1/workspaces')
+        .set(auth(owner.token))
+        .send({ name: 'Run Workspace' })
+        .expect(201);
+      workspaceId = response.body.data.id as string;
+    });
+
+    beforeEach(() => {
+      fetchMock = jest.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    it('enforces authentication, validation, and workspace access on runs', async () => {
+      await request(app.getHttpServer()).get('/v1/runs/run_missing').expect(401);
+      await request(app.getHttpServer())
+        .post('/v1/runs')
+        .set(auth(outsider.token))
+        .send({ workspaceId, agent: 'tutor', input: 'Hi' })
+        .expect(403);
+      const missing = await request(app.getHttpServer())
+        .get('/v1/runs/run_missing')
+        .set(auth(owner.token))
+        .expect(404);
+      expect(missing.body.error.code).toBe('NOT_FOUND');
+      const invalid = await request(app.getHttpServer())
+        .post('/v1/runs')
+        .set(auth(owner.token))
+        .send({ workspaceId, agent: 'unknown', input: '' })
+        .expect(422);
+      expect(invalid.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    it('returns 503 when the AI service is unavailable', async () => {
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+      const response = await request(app.getHttpServer())
+        .post('/v1/runs')
+        .set(auth(owner.token))
+        .send({ workspaceId, agent: 'tutor', input: 'Explain ATP synthase.' })
+        .expect(503);
+      expect(response.body.error).toMatchObject({
+        code: 'DEPENDENCY_UNAVAILABLE',
+        retryable: true,
+      });
+      expect(typeof response.body.meta.requestId).toBe('string');
+    });
+
+    it('creates a run, forwards internal headers, and honors Idempotency-Key', async () => {
+      let aiRunId = '';
+      fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { runId: string };
+        aiRunId = body.runId;
+        return jsonResponse(
+          {
+            id: body.runId,
+            workspaceId,
+            agent: 'tutor',
+            policy: 'ask',
+            status: 'RUNNING',
+            summary: null,
+            error: null,
+            pendingApproval: null,
+            usage: null,
+            createdAt: '2026-12-29T00:00:00Z',
+            startedAt: null,
+            finishedAt: null,
+          },
+          202
+        );
+      });
+      const payload = {
+        workspaceId,
+        agent: 'tutor',
+        input: 'Explain ATP synthase.',
+        policy: 'ask',
+      };
+      const first = await request(app.getHttpServer())
+        .post('/v1/runs')
+        .set(auth(owner.token))
+        .set('X-Request-Id', 'req-run-1')
+        .set('X-Trace-Id', 'trace-run-1')
+        .set('Idempotency-Key', 'idem-run-1')
+        .send(payload)
+        .expect(201);
+      expect(first.body.data.id).toMatch(/^run_/);
+      expect(first.body.data.id).toBe(aiRunId);
+      expect(first.body.meta.requestId).toBe('req-run-1');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('http://localhost:8000/internal/v1/agents/runs');
+      expect(init.method).toBe('POST');
+      const headers = init.headers as Record<string, string>;
+      expect(headers.Authorization).toBe('Bearer change-me-dev-internal-token');
+      expect(headers['X-Request-Id']).toBe('req-run-1');
+      expect(headers['X-Trace-Id']).toBe('trace-run-1');
+      expect(headers['Idempotency-Key']).toBe('idem-run-1');
+      expect(headers['X-Workspace-Id']).toBe(workspaceId);
+      expect(JSON.parse(String(init.body))).toEqual({
+        runId: first.body.data.id,
+        workspaceId,
+        agent: 'tutor',
+        input: payload.input,
+        policy: 'ask',
+        options: { locale: 'en', model: null, maxSteps: 8 },
+      });
+
+      const second = await request(app.getHttpServer())
+        .post('/v1/runs')
+        .set(auth(owner.token))
+        .set('Idempotency-Key', 'idem-run-1')
+        .send(payload)
+        .expect(201);
+      expect(second.body.data.id).toBe(first.body.data.id);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      const fetched = await request(app.getHttpServer())
+        .get(`/v1/runs/${first.body.data.id}`)
+        .set(auth(owner.token))
+        .expect(200);
+      expect(fetched.body.data.id).toBe(first.body.data.id);
+      await request(app.getHttpServer())
+        .get(`/v1/runs/${first.body.data.id}`)
+        .set(auth(outsider.token))
+        .expect(403);
+    });
+
+    it('cancels an active run and rejects cancelling a terminal run', async () => {
+      const runId = await createRunRow();
+      fetchMock.mockResolvedValue(jsonResponse({ runId, cancelRequested: true }, 202));
+      const cancelled = await request(app.getHttpServer())
+        .delete(`/v1/runs/${runId}`)
+        .set(auth(owner.token))
+        .expect(202);
+      expect(cancelled.body.data.status).toBe('CANCELLED');
+      expect(cancelled.body.data.finishedAt).not.toBeNull();
+      expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+        `http://localhost:8000/internal/v1/agents/runs/${runId}/cancel`
+      );
+      await request(app.getHttpServer())
+        .delete(`/v1/runs/${runId}`)
+        .set(auth(owner.token))
+        .expect(409);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves a pending tool approval with a matching scope', async () => {
+      const pending = {
+        id: 'apr_1',
+        runId: 'placeholder',
+        callId: 'call_1',
+        tool: 'search_notes',
+        scope: 'workspace:ws_1/notes:read',
+        summary: 'Allow search',
+        status: 'PENDING',
+        requestedAt: '2026-12-29T00:00:00Z',
+      };
+      const runId = await createRunRow({
+        status: 'WAITING_APPROVAL',
+        pendingApproval: pending,
+      });
+      const resolved = {
+        ...pending,
+        runId,
+        status: 'APPROVED',
+        resolvedAt: '2026-12-29T00:00:01Z',
+      };
+      fetchMock.mockResolvedValue(jsonResponse(resolved, 200));
+      const mismatch = await request(app.getHttpServer())
+        .post(`/v1/runs/${runId}/approvals`)
+        .set(auth(owner.token))
+        .send({ approvalId: 'apr_1', decision: 'approve', scope: 'wrong-scope' })
+        .expect(409);
+      expect(mismatch.body.error.code).toBe('CONFLICT');
+      expect(fetchMock).not.toHaveBeenCalled();
+      const response = await request(app.getHttpServer())
+        .post(`/v1/runs/${runId}/approvals`)
+        .set(auth(owner.token))
+        .send({ approvalId: 'apr_1', decision: 'approve', scope: pending.scope })
+        .expect(200);
+      expect(response.body.data.status).toBe('APPROVED');
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe(`http://localhost:8000/internal/v1/agents/runs/${runId}/approvals`);
+      expect(JSON.parse(String(init.body))).toEqual({
+        approvalId: 'apr_1',
+        decision: 'approve',
+        scope: pending.scope,
+      });
+      const run = await request(app.getHttpServer())
+        .get(`/v1/runs/${runId}`)
+        .set(auth(owner.token))
+        .expect(200);
+      expect(run.body.data.status).toBe('RUNNING');
+      expect(run.body.data.pendingApproval).toBeNull();
+    });
+
+    it('proxies the SSE stream and persists terminal state', async () => {
+      const runId = await createRunRow();
+      const sse = [
+        `id: 1\nevent: run.started\ndata: {"runId":"${runId}","agent":"tutor","startedAt":"2026-12-29T00:00:00Z"}\n\n`,
+        `id: 2\nevent: message.delta\ndata: {"runId":"${runId}","textDelta":"ATP "}\n\n`,
+        `id: 3\nevent: message.delta\ndata: {"runId":"${runId}","textDelta":"synthase"}\n\n`,
+        `id: 4\nevent: run.completed\ndata: {"runId":"${runId}","status":"SUCCEEDED","usage":{"inputTokens":3,"outputTokens":2,"totalTokens":5},"finishedAt":"2026-12-29T00:00:02Z"}\n\n`,
+      ].join('');
+      fetchMock.mockResolvedValue(
+        new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+      );
+      const response = await request(app.getHttpServer())
+        .get(`/v1/runs/${runId}/stream`)
+        .set(auth(owner.token))
+        .set('Last-Event-ID', '0')
+        .expect(200);
+      expect(response.headers['content-type']).toContain('text/event-stream');
+      expect(response.headers['cache-control']).toBe('no-cache');
+      expect(response.text).toContain('event: message.delta');
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe(`http://localhost:8000/internal/v1/agents/runs/${runId}/stream`);
+      expect((init.headers as Record<string, string>)['Last-Event-ID']).toBe('0');
+      const run = await request(app.getHttpServer())
+        .get(`/v1/runs/${runId}`)
+        .set(auth(owner.token))
+        .expect(200);
+      expect(run.body.data.status).toBe('SUCCEEDED');
+      expect(run.body.data.summary).toBe('ATP synthase');
+      expect(run.body.data.usage).toEqual({ inputTokens: 3, outputTokens: 2, totalTokens: 5 });
+    });
+
+    it('returns 503 before stream start when the AI service is unavailable', async () => {
+      const runId = await createRunRow();
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+      const response = await request(app.getHttpServer())
+        .get(`/v1/runs/${runId}/stream`)
+        .set(auth(owner.token))
+        .expect(503);
+      expect(response.body.error.code).toBe('DEPENDENCY_UNAVAILABLE');
     });
   });
 });

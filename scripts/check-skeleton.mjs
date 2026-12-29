@@ -36,6 +36,7 @@ const requiredFiles = [
   'docs/adr/ADR-0005-cross-service-conventions.md',
   'docs/adr/ADR-0006-auth-and-session-strategy.md',
   'docs/adr/ADR-0007-task-orchestration.md',
+  'docs/adr/ADR-0008-core-api-ownership-and-contract-freeze.md',
   'infrastructure/docker/docker-compose.yml',
   'infrastructure/docker/README.md',
   '.github/workflows/ci.yml',

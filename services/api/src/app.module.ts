@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AiRunsModule } from './ai-runs/ai-runs.module';
 import { AuthModule } from './auth/auth.module';
 import { CollectionsModule } from './collections/collections.module';
 import { AppConfigModule } from './config/app-config';
@@ -21,6 +22,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     WorkspacesModule,
     CollectionsModule,
     NotesModule,
+    AiRunsModule,
   ],
 })
 export class AppModule {}

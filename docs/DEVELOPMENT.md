@@ -1,6 +1,6 @@
 # Development Guide
 
-> **Status:** Phase 1 (Workspace Foundation and Web MVP). `services/api` and `apps/web` are bootstrapped and runnable locally; shared packages live in `packages/*`. `services/ai`, `apps/desktop`, and `apps/mobile` are still planned.
+> **Status:** S1 (Web vertical slice, AI-stubbed). Phase 1 bootstrap is runnable locally; `services/api` now also exposes `/v1/runs` (SSE proxy, approvals, cancel) and `apps/web` has the chat route. `services/ai`, `apps/desktop`, and `apps/mobile` are still planned.
 
 ## 1. Prerequisites
 
@@ -136,6 +136,7 @@ pnpm dev:web
 | `apps/web` (Next.js)     | `pnpm --filter @studyflow/web dev`                 | Phase 1 — implemented                                      |
 | API unit tests           | `pnpm --filter @studyflow/api test`                | Phase 1 — verified (12)                                    |
 | API e2e tests            | `pnpm --filter @studyflow/api test:e2e`            | Phase 1 — verified (15); creates/migrates `studyflow_test` |
+| SDK tests                | `pnpm --filter @studyflow/sdk test`                | S1 — verified (5); build `packages/sdk` first              |
 | `services/ai` (FastAPI)  | `uv run uvicorn app.main:app --reload --port 8000` | Phase 2 — planned                                          |
 | `apps/desktop` (Tauri 2) | `pnpm --filter @studyflow/desktop tauri dev`       | Phase 5 — planned                                          |
 | `apps/mobile` (Expo)     | `pnpm --filter @studyflow/mobile start`            | Phase 5 — planned                                          |

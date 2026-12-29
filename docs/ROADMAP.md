@@ -1,6 +1,6 @@
 # StudyFlow Roadmap
 
-> **Current phase:** Phase 1 — Workspace Foundation and Web MVP (implemented and verified locally; CI test wiring pending).
+> **Current phase:** Phase 1 (Workspace Foundation and Web MVP) is implemented and verified locally; S1 (Web vertical slice with AI stubbed) has initial SDK/API/Web chat scaffolding in place. The S0 contract freeze is prepared on `docs/s0-contract-freeze` (ADR-0008 **Proposed**, pending cross-approval); real `services/ai` integration is S2.
 > **Legend:** `Done` = present in the repository and verified; `In progress` = actively being prepared; `Planned` = not started; `Not verified` = configuration exists but runtime verification was not possible in the current environment.
 
 ## Phase 0.1 — Foundation
@@ -51,6 +51,32 @@ Goal: make the first vertical slice runnable end to end: account/workspace, note
 | `packages/ui`                | Design tokens and initial accessible primitives.                                         | Done   | Tokens + Button, Input, Textarea, Card, Alert.                                                                                                              |
 
 **Exit criteria (met locally):** a user can sign in, create a workspace, create/edit/delete notes, and reload them from PostgreSQL through the web client. Automated tests cover API unit and integration paths (`pnpm test:api`: 12 unit + 15 e2e tests; plus a browser flow). See [PHASE_1_REPORT.md](../PHASE_1_REPORT.md). Tests are not yet wired into CI.
+
+## S0 — Contract Freeze (Pre-Phase 2; branch prepared, pending cross-approval)
+
+Goal: freeze the seams between clients, the core API, and the AI service so S1 (Web vertical slice) and S2 (AI service skeleton) can proceed in parallel.
+
+| Deliverable                                                                       | Status               | Notes                                                                                                                                   |
+| --------------------------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| ADR-0008: core API ownership and S0 contract freeze                               | Proposed             | Pending confirmation by both maintainers; `services/api` proposed to the client/platform maintainer.                                    |
+| Public `/v1` contract expansion for documents, runs (SSE + approvals), and review | Done (contract only) | `packages/contracts/openapi/public.v1.yaml`; generated types updated; runs proxy implemented in S1; documents/review still **Planned**. |
+| Internal `/internal/v1` paths and SSE event contract                              | Done (contract only) | `docs/API_CONTRACT.md` §7–§8; 10 event names including `tool.approval.required` and `tool.approval.resolved`.                           |
+| Contract generation and repository checks                                         | Done                 | `pnpm --filter @studyflow/contracts build`, `pnpm check`.                                                                               |
+
+**Exit criteria:** both maintainers cross-approve ADR-0008 and the contract PR; generated types match `public.v1.yaml`; remaining open follow-ups are recorded in `docs/API_CONTRACT.md` §12.
+
+## S1 — Web Vertical Slice (In progress; AI service stubbed)
+
+Goal: make the Web client the contract validator for the run/SSE flow before the real AI service is available.
+
+| Deliverable                                    | Status       | Notes                                                                                                                                                |
+| ---------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SDK runs/documents/review methods + SSE helper | Done         | `packages/sdk` `runs.subscribe` / `subscribeRun` with Last-Event-ID, dedupe, terminal handling, reconnect, AbortController; 5 SDK tests pass.        |
+| API `/v1/runs` proxy + persistence             | Done (S1)    | `ai_runs` migration; create/get/cancel/approvals/SSE proxy; idempotency key; `503 DEPENDENCY_UNAVAILABLE` when AI is down; 7 new API e2e tests pass. |
+| Web chat shell                                 | Done (S1)    | `/workspaces/[workspaceId]/chat`: agent/policy selection, streaming text, citations, cancel, approval card.                                          |
+| End-to-end against real `services/ai`          | Planned (S2) | FastAPI + LangGraph + PostgreSQL/Redis checkpointer, weekend merge.                                                                                  |
+
+**Exit criteria:** Web renders a complete SSE stream from a stubbed or real internal service and ends with exactly one terminal event; `pnpm check` and API/SDK tests pass.
 
 ## Phase 2 — Knowledge Ingestion and RAG (Planned)
 

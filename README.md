@@ -24,16 +24,16 @@ The project takes inspiration from the functional breadth of modern AI study wor
 
 ## Feature Roadmap
 
-| Module                              | Description                                                                                            | Status                                                                                                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **Knowledge Management**            | Workspaces, collections, Markdown notes, tags, backlinks, attachments, import/export.                  | **Partial (Phase 1)** — workspaces, collections, versioned Markdown notes; tags/backlinks/import/export planned                     |
-| **Document Ingestion & RAG**        | Chunking, embeddings, hybrid retrieval (vector + keyword), citation-backed answers, re-indexing.       | Planned (Phase 2)                                                                                                                   |
-| **AI Agents & Tutor**               | LangGraph-based study agents: explainer, Socratic tutor, quiz generator, reviewer, research assistant. | Planned (Phase 3)                                                                                                                   |
-| **Personalized Learning Workflows** | Study plans, spaced repetition scheduling, progress tracking, mastery analytics.                       | Planned (Phase 4)                                                                                                                   |
-| **Cross-Platform Clients**          | Web (Next.js), Desktop (Tauri 2 + Rust), Mobile (React Native + Expo).                                 | Web shell implemented (Phase 1); Desktop/Mobile planned (Phase 5)                                                                   |
-| **Authentication & Workspaces**     | User accounts, workspace membership, roles, and secure session management.                             | **Partial (Phase 1)** — email/password accounts, opaque sessions, membership + roles (invitations and role management APIs planned) |
-| **Sync & Offline Support**          | Local persistence and conflict-aware synchronization for Desktop and Mobile.                           | Planned (Phase 5)                                                                                                                   |
-| **Observability & Evaluation**      | Request tracing, AI run logs, retrieval evaluation hooks, usage analytics.                             | Partial — request IDs + structured access logs; OpenTelemetry/metrics/AI eval planned (Phase 6)                                     |
+| Module                              | Description                                                                                            | Status                                                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Knowledge Management**            | Workspaces, collections, Markdown notes, tags, backlinks, attachments, import/export.                  | **Partial (Phase 1)** — workspaces, collections, versioned Markdown notes; tags/backlinks/import/export planned                          |
+| **Document Ingestion & RAG**        | Chunking, embeddings, hybrid retrieval (vector + keyword), citation-backed answers, re-indexing.       | Planned (Phase 2)                                                                                                                        |
+| **AI Agents & Tutor**               | LangGraph-based study agents: explainer, Socratic tutor, quiz generator, reviewer, research assistant. | **Partial (S1 scaffolding)** — `/v1/runs` proxy + SSE, SDK SSE helper, and web chat shell; real AI service/LangGraph planned (Phase 2–3) |
+| **Personalized Learning Workflows** | Study plans, spaced repetition scheduling, progress tracking, mastery analytics.                       | Planned (Phase 4)                                                                                                                        |
+| **Cross-Platform Clients**          | Web (Next.js), Desktop (Tauri 2 + Rust), Mobile (React Native + Expo).                                 | Web shell + S1 chat route implemented; Desktop/Mobile planned (Phase 5)                                                                  |
+| **Authentication & Workspaces**     | User accounts, workspace membership, roles, and secure session management.                             | **Partial (Phase 1)** — email/password accounts, opaque sessions, membership + roles (invitations and role management APIs planned)      |
+| **Sync & Offline Support**          | Local persistence and conflict-aware synchronization for Desktop and Mobile.                           | Planned (Phase 5)                                                                                                                        |
+| **Observability & Evaluation**      | Request tracing, AI run logs, retrieval evaluation hooks, usage analytics.                             | Partial — request IDs + structured access logs; OpenTelemetry/metrics/AI eval planned (Phase 6)                                          |
 
 ## Technical Architecture
 
@@ -73,7 +73,7 @@ flowchart TB
     Mobile --> SDK
     SDK --> Contracts
     API --> Contracts
-    AI --> Contracts
+    AI -.->|"Pydantic mirror + contract fixtures"| Contracts
     API --> PG
     API --> Redis
     API --> S3
@@ -218,19 +218,20 @@ StudyFlow is designed for close two-maintainer collaboration with room for commu
 
 ## Project Status
 
-| Area                                                             | Current State                                                                |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| GitHub repository & metadata                                     | Initialized                                                                  |
-| Documentation and architecture docs                              | Updated for Phase 1 and S0 contract freeze                                   |
-| ADR directory                                                    | ADR-0001 – ADR-0008 (ADR-0008 Proposed)                                      |
-| pnpm workspace & shared TS/ESLint/Prettier config                | Initialized                                                                  |
-| Repository skeleton & boundary check                             | Updated and verified (`pnpm check`)                                          |
-| Infrastructure Docker Compose (PostgreSQL, Redis, Qdrant, MinIO) | Verified locally — all containers healthy                                    |
-| `packages/contracts`, `packages/sdk`, `packages/ui`              | Implemented (Phase 1)                                                        |
-| `services/api` (NestJS + Prisma)                                 | Implemented (Phase 1) — auth, workspaces, collections, notes, health         |
-| `apps/web` (Next.js)                                             | Implemented (Phase 1) — login, workspaces, collections, Markdown note editor |
-| Automated tests                                                  | API unit (12) + e2e (15) passing locally; CI test wiring pending             |
-| AI service, RAG, agents, Desktop, Mobile                         | Not started — Planned (Phase 2+)                                             |
+| Area                                                             | Current State                                                                                                           |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| GitHub repository & metadata                                     | Initialized                                                                                                             |
+| Documentation and architecture docs                              | Updated for Phase 1, S0 contract freeze, and S1 scaffolding                                                             |
+| ADR directory                                                    | ADR-0001 – ADR-0008 (ADR-0008 Proposed)                                                                                 |
+| pnpm workspace & shared TS/ESLint/Prettier config                | Initialized                                                                                                             |
+| Repository skeleton & boundary check                             | Updated and verified (`pnpm check`)                                                                                     |
+| Infrastructure Docker Compose (PostgreSQL, Redis, Qdrant, MinIO) | Verified locally — all containers healthy                                                                               |
+| `packages/contracts`, `packages/sdk`, `packages/ui`              | Implemented (Phase 1); S1 adds SDK documents/runs/review methods + SSE helper                                           |
+| `services/api` (NestJS + Prisma)                                 | Implemented (Phase 1 + S1) — auth, workspaces, collections, notes, health, `/v1/runs` proxy/SSE/approvals/cancel        |
+| `apps/web` (Next.js)                                             | Implemented (Phase 1 + S1) — login, workspaces, collections, Markdown note editor, chat route (`/workspaces/[id]/chat`) |
+| Contract freeze (S0)                                             | Public `/v1` + `/internal/v1` contracts frozen on branch; ADR-0008 Proposed                                             |
+| Automated tests                                                  | API unit (12) + e2e (22) + SDK (5) pass locally; web build passes; CI test wiring pending                               |
+| AI service, RAG, agents, Desktop, Mobile                         | Not started — Planned (Phase 2+)                                                                                        |
 
 ## License
 

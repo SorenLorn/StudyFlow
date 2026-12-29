@@ -1,6 +1,6 @@
 # StudyFlow Architecture
 
-> **Status:** Updated for Phase 1. This document describes the target architecture; Phase 1 implemented the NestJS core API, the web client shell, and the shared contracts/SDK/UI packages. Modules not marked implemented below remain **Planned**. Tooling decisions are recorded in [docs/adr/](adr/README.md).
+> **Status:** Updated for S1 (Web vertical slice, AI-stubbed). Phase 1 implemented the NestJS core API, the web client shell, and the shared contracts/SDK/UI packages. S0 froze the public `/v1` contract for documents, agent runs, and review plus the `/internal/v1` contract in [API_CONTRACT.md](API_CONTRACT.md) §7–§8; S1 added the SDK runs/document/review clients + SSE helper, the core API `/v1/runs` proxy (`ai_runs` table), and the web chat route. `services/ai`, documents, review, Desktop, and Mobile remain **Planned**. ADR-0008 is still **Proposed** pending cross-approval by both maintainers.
 
 ## 1. Architectural Goals
 
@@ -21,13 +21,13 @@ StudyFlow is designed as an independent, AI-native learning workspace with the f
 flowchart LR
     User["Learner"]
 
-    subgraph Clients["Client Applications (Planned)"]
+    subgraph Clients["Client Applications (Web implemented; Desktop/Mobile planned)"]
         Web["Web App<br/>Next.js"]
         Desktop["Desktop App<br/>Tauri 2 + Rust"]
         Mobile["Mobile App<br/>React Native + Expo"]
     end
 
-    subgraph Backend["Backend Services (Planned)"]
+    subgraph Backend["Backend Services (API implemented; AI planned)"]
         API["Core API<br/>NestJS"]
         AI["AI Service<br/>FastAPI + LangGraph"]
     end
@@ -125,7 +125,7 @@ infrastructure/
 
 ### 4.4 Core API — `services/api`
 
-**Status:** Implemented (Phase 1) — auth, workspaces, collections, notes, health; document/upload endpoints planned (Phase 2)
+**Status:** Implemented (Phase 1 + S1) — auth, workspaces, collections, notes, health, `/v1/runs` + SSE proxy + approvals/cancel; document/upload and review endpoints planned (Phase 2–4)
 
 - NestJS + PostgreSQL + Prisma.
 - **System of record** for users, workspaces, collections, documents, notes, learning plans, review schedules, file metadata, and AI run metadata.
@@ -150,11 +150,11 @@ infrastructure/
 
 ### 4.6 Shared Packages
 
-| Package              | Responsibility                                                                                                                     | Status                                                                                |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `packages/contracts` | OpenAPI 3.1 specs, JSON Schema models, event schemas, and generated types for TypeScript (and Pydantic mapping in Python).         | Implemented (Phase 1 public API; internal AI spec planned Phase 2)                    |
-| `packages/sdk`       | Typed fetch client, error normalization, pagination helpers, and SSE streaming helpers for public API consumers.                   | Implemented (Phase 1 fetch client + error normalization; SSE helpers planned Phase 3) |
-| `packages/ui`        | Design tokens, theme primitives, and accessible React DOM components shared by Web and Desktop webview. Mobile shares tokens only. | Implemented (Phase 1 tokens + initial primitives)                                     |
+| Package              | Responsibility                                                                                                                     | Status                                                                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `packages/contracts` | OpenAPI 3.1 specs, JSON Schema models, event schemas, and generated types for TypeScript (and Pydantic mapping in Python).         | Implemented (Phase 1 public API; internal AI spec planned Phase 2)                                      |
+| `packages/sdk`       | Typed fetch client, error normalization, pagination helpers, and SSE streaming helpers for public API consumers.                   | Implemented (Phase 1 fetch client + error normalization; S1 runs/documents/review clients + SSE helper) |
+| `packages/ui`        | Design tokens, theme primitives, and accessible React DOM components shared by Web and Desktop webview. Mobile shares tokens only. | Implemented (Phase 1 tokens + initial primitives)                                                       |
 
 ## 5. Communication Patterns
 
@@ -174,7 +174,7 @@ infrastructure/
 | Users, sessions, workspaces             | `services/api`                 | PostgreSQL                                  | Canonical records managed via Prisma.                                  | Implemented (Phase 1)                                       |
 | Documents and notes metadata            | `services/api`                 | PostgreSQL                                  | Content may be stored as structured JSON/Markdown with version fields. | Partial (Phase 1): notes implemented; documents schema only |
 | Learning plans & schedules              | `services/api`                 | PostgreSQL                                  | Includes spaced-repetition state and review history.                   | Planned                                                     |
-| AI run metadata                         | `services/api`                 | PostgreSQL                                  | Maps public run IDs to internal LangGraph execution.                   | Planned                                                     |
+| AI run metadata                         | `services/api`                 | PostgreSQL                                  | Maps public run IDs to internal LangGraph execution.                   | Planned (contract frozen in S0)                             |
 | Uploaded files / attachments (binaries) | `services/api`                 | MinIO locally / S3-compatible in production | Metadata rows in PostgreSQL; objects referenced by key.                | Planned                                                     |
 | Cached sessions, rate limits, queues    | `services/api` / `services/ai` | Redis                                       | Namespaced keys; dev data is ephemeral.                                | Planned                                                     |
 | Document chunks & embeddings            | `services/ai`                  | Qdrant (default) or pgvector                | Vector store choice is configurable via `RAG_VECTOR_STORE`.            | Planned                                                     |
@@ -200,7 +200,7 @@ The final production default will be recorded as an ADR during Phase 2.
 
 1. Client requests an upload (or submits text) through `services/api` (`/v1/...`).
 2. `services/api` stores file metadata in PostgreSQL and binary content in S3-compatible storage (MinIO locally).
-3. `services/api` extracts text or requests extraction, then calls `services/ai` (`/internal/v1/documents/index`) with an idempotency key.
+3. `services/api` extracts text for supported formats (PDF, DOCX, EPUB, Markdown, plain text), then calls `services/ai` (`/internal/v1/documents/index`) with the extracted `content`, source `format`, and an idempotency key. `services/ai` never reads MinIO/S3 directly.
 4. `services/ai` chunks, embeds, and upserts vectors into Qdrant or pgvector.
 5. Status is exposed on the document resource; failures are retryable.
 
@@ -239,12 +239,13 @@ The final production default will be recorded as an ADR during Phase 2.
 
 ## 10. Open Decisions
 
-| Topic                            | Options                                                                                         | Target Phase          |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------- |
-| Task orchestration               | **Decided:** pnpm root scripts only; no Turborepo (ADR-0007)                                    | Decided (Phase 1)     |
-| Authentication                   | **Decided:** email + password, opaque server-side sessions, cookie or bearer (ADR-0006)         | Decided (Phase 1)     |
-| Core API ownership               | **Proposed:** client/platform maintainer owns `services/api` (ADR-0008, pending cross-approval) | S0                    |
-| Production vector store default  | Qdrant vs. pgvector                                                                             | Phase 2               |
-| Sync protocol for Desktop/Mobile | CRDT vs. server-authoritative revisions                                                         | Phase 5               |
-| WebSocket adoption               | Only if a concrete bidirectional feature (e.g., collaborative editing) is prioritized           | Future (requires ADR) |
-| Production object storage        | Managed S3-compatible provider                                                                  | Phase 6               |
+| Topic                            | Options                                                                                                    | Target Phase                    |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Task orchestration               | **Decided:** pnpm root scripts only; no Turborepo (ADR-0007)                                               | Decided (Phase 1)               |
+| Authentication                   | **Decided:** email + password, opaque server-side sessions, cookie or bearer (ADR-0006)                    | Decided (Phase 1)               |
+| Core API ownership               | **Proposed:** client/platform maintainer owns `services/api` (ADR-0008, pending cross-approval)            | S0                              |
+| S0 public/internal contract      | **Frozen:** public `public.v1.yaml` (documents/runs/review) + `API_CONTRACT.md` §7–§8 (10 SSE event names) | S0 (pending ADR cross-approval) |
+| Production vector store default  | Qdrant vs. pgvector                                                                                        | Phase 2                         |
+| Sync protocol for Desktop/Mobile | CRDT vs. server-authoritative revisions                                                                    | Phase 5                         |
+| WebSocket adoption               | Only if a concrete bidirectional feature (e.g., collaborative editing) is prioritized                      | Future (requires ADR)           |
+| Production object storage        | Managed S3-compatible provider                                                                             | Phase 6                         |
