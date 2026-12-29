@@ -1,11 +1,16 @@
 openapi: 3.1.0
 info:
   title: StudyFlow Public API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    Phase 1 public API contract served by `services/api` (NestJS) under `/v1`.
+    Public API contract served by `services/api` (NestJS) under `/v1`.
     All non-streaming success responses use a `data` + `meta` envelope; all
     error responses use the unified error envelope from `docs/API_CONTRACT.md`.
+
+    Contract status (S0 freeze): the Health, Auth, Workspaces, Collections, and Notes
+    endpoints are implemented (Phase 1). Documents, Runs (including SSE streaming and
+    tool approvals), and Review endpoints are contract-frozen but **Planned** — they
+    are implemented in Phase 2–4.
 servers:
   - url: http://localhost:3001
     description: Local development
@@ -15,6 +20,9 @@ tags:
   - name: Workspaces
   - name: Collections
   - name: Notes
+  - name: Documents
+  - name: Runs
+  - name: Review
 paths:
   /v1/health/live:
     get:
@@ -468,6 +476,426 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/documents:
+    get:
+      operationId: listDocuments
+      tags: [Documents]
+      summary: List documents in a workspace with their indexing status
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: workspaceId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: collectionId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/DocumentStatus'
+      responses:
+        '200':
+          description: Document list (metadata only)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentListEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/documents/upload-slot:
+    post:
+      operationId: createDocumentUploadSlot
+      tags: [Documents]
+      summary: Create a document upload slot (presigned PUT URL)
+      description: |
+        Creates a `PENDING` document record and returns a short-lived presigned PUT URL.
+        The client uploads the binary directly to S3-compatible storage (never through the JSON API),
+        then calls `POST /v1/documents/{documentId}/finalize`.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUploadSlotRequest'
+      responses:
+        '201':
+          description: Upload slot created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentUploadSlotEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          $ref: '#/components/responses/DependencyUnavailable'
+  /v1/documents/{documentId}:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      operationId: getDocument
+      tags: [Documents]
+      summary: Get document metadata and indexing status
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200':
+          description: Document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteDocument
+      tags: [Documents]
+      summary: Delete a document (metadata, stored object, and indexed vectors)
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '204':
+          description: Document deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/documents/{documentId}/finalize:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    post:
+      operationId: finalizeDocumentUpload
+      tags: [Documents]
+      summary: Finalize an uploaded document and trigger indexing
+      description: |
+        Verifies the uploaded object, moves the document to `UPLOADED`, and triggers indexing
+        (`POST /internal/v1/documents/index`). The document then moves to `PROCESSING` and
+        finally `INDEXED` or `FAILED`.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinalizeDocumentRequest'
+      responses:
+        '200':
+          description: Upload finalized and indexing triggered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/runs:
+    post:
+      operationId: createRun
+      tags: [Runs]
+      summary: Create an agent run
+      description: |
+        Authorizes the caller against the workspace, generates a public `runId`, records AI run
+        metadata, and starts the run on `services/ai` (`POST /internal/v1/agents/runs`).
+        Subscribe to `GET /v1/runs/{runId}/stream` to receive events.
+        Repeating the request with the same `Idempotency-Key` returns the original run.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Optional client-generated key; repeating it returns the same run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRunRequest'
+      responses:
+        '201':
+          description: Run created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/DependencyUnavailable'
+  /v1/runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: getRun
+      tags: [Runs]
+      summary: Get run status, final summary, and any pending approval
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200':
+          description: Run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: cancelRun
+      tags: [Runs]
+      summary: Request cancellation of a run
+      description: |
+        Requests cancellation. The terminal `run.cancelled` event is emitted on the run stream and
+        no events (for example `message.delta`) follow it. Returns 409 `CONFLICT` when the run has
+        already reached a terminal state.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '202':
+          description: Cancellation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/runs/{runId}/stream:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: streamRun
+      tags: [Runs]
+      summary: Stream run events (Server-Sent Events)
+      description: |
+        Opens an SSE stream of `RunEvent` frames. Each frame uses `event: <RunEventName>` and a JSON
+        `data` payload whose shape is selected by the event name (see `RunEvent`). Every stream
+        starts with `run.started` and ends with exactly one terminal event (`run.completed`,
+        `run.failed`, or `run.cancelled`). Frames carry a monotonically increasing `id`; reconnecting
+        with `Last-Event-ID` replays events after that id. Keep-alive comments (`: ping`) are sent
+        every 15 seconds. Unknown event names are forward-compatible no-ops for clients.
+        A stream for a run that already finished replays its stored events (or the terminal event)
+        and closes.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Last processed SSE event id; events after this id are replayed first.
+      responses:
+        '200':
+          description: SSE stream of run events
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: Always `no-cache`.
+            X-Accel-Buffering:
+              schema:
+                type: string
+              description: Always `no` (disables proxy buffering).
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                id: 1
+                event: run.started
+                data: {"runId":"run_01J0...","agent":"tutor","startedAt":"2026-12-29T00:00:00Z"}
+
+                id: 2
+                event: message.delta
+                data: {"runId":"run_01J0...","textDelta":"Cellular respiration has three main stages:"}
+
+                id: 3
+                event: citation
+                data: {"runId":"run_01J0...","documentId":"doc_01HZY...","chunkId":"chk_01HZZ...","title":"Cell Biology — Chapter 4","ordinal":12,"page":4}
+
+                id: 4
+                event: run.completed
+                data: {"runId":"run_01J0...","status":"SUCCEEDED","finishedAt":"2026-12-29T00:00:04Z"}
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{runId}/approvals:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: resolveRunApproval
+      tags: [Runs]
+      summary: Approve or deny a pending tool approval
+      description: |
+        Records the decision for a `PENDING` `ToolApproval` and resumes the paused run on
+        `services/ai`. The decision must echo the approval `scope` unchanged. The
+        `tool.approval.resolved` event is emitted on the run stream.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveApprovalRequest'
+      responses:
+        '200':
+          description: Approval resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolApprovalEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/review/due:
+    get:
+      operationId: getDueReviewQueue
+      tags: [Review]
+      summary: Get the daily review queue (due cards and open mistakes)
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: workspaceId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Review queue ordered by priority (due date, exam date, mistakes)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewQueueEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/review/answer:
+    post:
+      operationId: answerReview
+      tags: [Review]
+      summary: Submit a review rating and receive the next schedule
+      description: |
+        Records the rating, computes the next FSRS state (stability, difficulty, nextDueAt) through
+        the server, and persists the result together with the scheduler version.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewAnswerRequest'
+      responses:
+        '200':
+          description: Review recorded and next schedule computed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewAnswerEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     sessionCookie:
@@ -492,6 +920,18 @@ components:
         type: string
     NoteId:
       name: noteId
+      in: path
+      required: true
+      schema:
+        type: string
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      schema:
+        type: string
+    RunId:
+      name: runId
       in: path
       required: true
       schema:
@@ -529,6 +969,12 @@ components:
             $ref: '#/components/schemas/ErrorEnvelope'
     DependencyUnavailable:
       description: A required dependency is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    RateLimited:
+      description: Too many requests or provider quota reached
       content:
         application/json:
           schema:
@@ -873,5 +1319,565 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/NoteSummary'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    DocumentStatus:
+      type: string
+      enum: [PENDING, UPLOADED, PROCESSING, INDEXED, FAILED]
+      description: |
+        Document lifecycle: `PENDING` (upload slot issued) -> `UPLOADED` (upload finalized)
+        -> `PROCESSING` (indexing requested) -> `INDEXED` or `FAILED`.
+    Document:
+      type: object
+      required: [id, workspaceId, title, status, version, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        collectionId:
+          type: ['string', 'null']
+        title:
+          type: string
+        originalFilename:
+          type: ['string', 'null']
+        mimeType:
+          type: ['string', 'null']
+        sizeBytes:
+          type: ['integer', 'null']
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        version:
+          type: integer
+          minimum: 1
+        failureReason:
+          type: ['string', 'null']
+          description: Safe, user-facing reason when status is `FAILED`; never contains internal details.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateUploadSlotRequest:
+      type: object
+      required: [workspaceId, filename, mimeType, sizeBytes]
+      properties:
+        workspaceId:
+          type: string
+        collectionId:
+          type: ['string', 'null']
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Display title; defaults to `filename` when omitted.
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        mimeType:
+          type: string
+          description: |
+            Supported source types: `application/pdf`, `text/markdown`, `text/plain`,
+            `application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
+            and `application/epub+zip`.
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 52428800
+    FinalizeDocumentRequest:
+      type: object
+      properties:
+        sizeBytes:
+          type: integer
+          minimum: 1
+          description: Optional client-observed object size; the server verifies it against the stored object.
+        checksumSha256:
+          type: string
+          pattern: '^[a-fA-F0-9]{64}$'
+          description: Optional SHA-256 of the uploaded object for integrity verification.
+    DocumentUploadSlot:
+      type: object
+      required: [documentId, uploadUrl, method, headers, objectKey, expiresAt]
+      properties:
+        documentId:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+          description: Short-lived presigned PUT URL for direct upload to S3-compatible storage.
+        method:
+          type: string
+          enum: [PUT]
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: Headers the client must send with the upload request (for example `Content-Type`).
+        objectKey:
+          type: string
+          description: Object key under which the uploaded file is stored.
+        expiresAt:
+          type: string
+          format: date-time
+    AgentType:
+      type: string
+      enum: [tutor, explainer, quiz, reviewer, researcher]
+      description: |
+        Study agent family: `tutor` (Socratic tutor), `explainer`, `quiz` (quiz generator),
+        `reviewer` (review assistant), and `researcher` (research assistant).
+    RunPolicy:
+      type: string
+      enum: [ask, plan, craft]
+      default: ask
+      description: |
+        Tool-permission mode: `ask` answers from retrieval only, `plan` may propose a plan without
+        side effects, and `craft` may call mutating tools that require approval.
+    RunStatus:
+      type: string
+      enum: [RUNNING, WAITING_APPROVAL, SUCCEEDED, FAILED, CANCELLED]
+    RunUsage:
+      type: object
+      properties:
+        inputTokens:
+          type: integer
+          minimum: 0
+        outputTokens:
+          type: integer
+          minimum: 0
+        totalTokens:
+          type: integer
+          minimum: 0
+    RunError:
+      type: object
+      required: [code, message, retryable]
+      properties:
+        code:
+          type: string
+          description: Canonical error code from `docs/API_CONTRACT.md` §5, for example `DEPENDENCY_UNAVAILABLE`.
+        message:
+          type: string
+        retryable:
+          type: boolean
+    ToolApprovalStatus:
+      type: string
+      enum: [PENDING, APPROVED, DENIED, EXPIRED, CANCELLED]
+    ToolApproval:
+      type: object
+      required: [id, runId, callId, tool, scope, summary, status, requestedAt]
+      properties:
+        id:
+          type: string
+        runId:
+          type: string
+        callId:
+          type: string
+          description: Identifier of the tool call from the matching `tool.call` event.
+        tool:
+          type: string
+        scope:
+          type: string
+          description: Exact scope of the requested action; the decision must echo this value unchanged.
+        summary:
+          type: string
+          description: Human-readable description of what the tool will do; never contains secrets.
+        status:
+          $ref: '#/components/schemas/ToolApprovalStatus'
+        requestedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: ['string', 'null']
+          format: date-time
+        resolvedAt:
+          type: ['string', 'null']
+          format: date-time
+    ResolveApprovalRequest:
+      type: object
+      required: [approvalId, decision, scope]
+      properties:
+        approvalId:
+          type: string
+        decision:
+          type: string
+          enum: [approve, deny]
+        scope:
+          type: string
+          description: Must match the pending approval's `scope`; mismatches are rejected with 409 `CONFLICT`.
+    Citation:
+      type: object
+      required: [runId, documentId, chunkId, title, ordinal]
+      properties:
+        runId:
+          type: string
+        documentId:
+          type: string
+        chunkId:
+          type: string
+        title:
+          type: string
+          description: Document title shown in the citation chip.
+        ordinal:
+          type: integer
+          minimum: 0
+          description: Zero-based chunk ordinal within the document.
+        page:
+          type: ['integer', 'null']
+          minimum: 1
+          description: One-based page number when the source format provides pages.
+    RunEventName:
+      type: string
+      enum:
+        - run.started
+        - message.delta
+        - tool.call
+        - tool.result
+        - tool.approval.required
+        - tool.approval.resolved
+        - citation
+        - run.completed
+        - run.failed
+        - run.cancelled
+      description: |
+        Canonical SSE event names. Every stream starts with `run.started` and ends with exactly one
+        terminal event: `run.completed`, `run.failed`, or `run.cancelled`.
+    RunStartedEvent:
+      type: object
+      required: [runId, agent, startedAt]
+      properties:
+        runId:
+          type: string
+        agent:
+          $ref: '#/components/schemas/AgentType'
+        startedAt:
+          type: string
+          format: date-time
+    MessageDeltaEvent:
+      type: object
+      required: [runId, textDelta]
+      properties:
+        runId:
+          type: string
+        textDelta:
+          type: string
+    ToolCallEvent:
+      type: object
+      required: [runId, callId, tool, status]
+      properties:
+        runId:
+          type: string
+        callId:
+          type: string
+        tool:
+          type: string
+        status:
+          type: string
+          enum: [REQUESTED]
+        summary:
+          type: ['string', 'null']
+          description: Redacted human-readable summary of the requested call.
+    ToolResultEvent:
+      type: object
+      required: [runId, callId, tool, status]
+      properties:
+        runId:
+          type: string
+        callId:
+          type: string
+        tool:
+          type: string
+        status:
+          type: string
+          enum: [SUCCEEDED, FAILED, DENIED]
+        summary:
+          type: ['string', 'null']
+          description: Short, redacted human-readable result summary.
+    RunCompletedEvent:
+      type: object
+      required: [runId, status, finishedAt]
+      properties:
+        runId:
+          type: string
+        status:
+          type: string
+          enum: [SUCCEEDED]
+        usage:
+          oneOf:
+            - $ref: '#/components/schemas/RunUsage'
+            - type: 'null'
+        finishedAt:
+          type: string
+          format: date-time
+    RunFailedEvent:
+      type: object
+      required: [runId, error]
+      properties:
+        runId:
+          type: string
+        error:
+          $ref: '#/components/schemas/RunError'
+        finishedAt:
+          type: ['string', 'null']
+          format: date-time
+    RunCancelledEvent:
+      type: object
+      required: [runId, finishedAt]
+      properties:
+        runId:
+          type: string
+        finishedAt:
+          type: string
+          format: date-time
+    RunEvent:
+      description: |
+        Payload of one SSE frame; the SSE `event:` name selects the schema:
+        `run.started` -> `RunStartedEvent`, `message.delta` -> `MessageDeltaEvent`,
+        `tool.call` -> `ToolCallEvent`, `tool.result` -> `ToolResultEvent`,
+        `tool.approval.required` / `tool.approval.resolved` -> `ToolApproval`,
+        `citation` -> `Citation`, `run.completed` -> `RunCompletedEvent`,
+        `run.failed` -> `RunFailedEvent`, `run.cancelled` -> `RunCancelledEvent`.
+      anyOf:
+        - $ref: '#/components/schemas/RunStartedEvent'
+        - $ref: '#/components/schemas/MessageDeltaEvent'
+        - $ref: '#/components/schemas/ToolCallEvent'
+        - $ref: '#/components/schemas/ToolResultEvent'
+        - $ref: '#/components/schemas/ToolApproval'
+        - $ref: '#/components/schemas/Citation'
+        - $ref: '#/components/schemas/RunCompletedEvent'
+        - $ref: '#/components/schemas/RunFailedEvent'
+        - $ref: '#/components/schemas/RunCancelledEvent'
+    Run:
+      type: object
+      required: [id, workspaceId, agent, policy, status, createdAt]
+      properties:
+        id:
+          type: string
+          description: Public run identifier (`run_<ULID>`); also used as the run handle in `services/ai`.
+        workspaceId:
+          type: string
+        agent:
+          $ref: '#/components/schemas/AgentType'
+        policy:
+          $ref: '#/components/schemas/RunPolicy'
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        summary:
+          type: ['string', 'null']
+          description: Final assistant answer text once the run has completed; null before that.
+        error:
+          oneOf:
+            - $ref: '#/components/schemas/RunError'
+            - type: 'null'
+        pendingApproval:
+          description: The approval currently awaiting the user when status is `WAITING_APPROVAL`.
+          oneOf:
+            - $ref: '#/components/schemas/ToolApproval'
+            - type: 'null'
+        usage:
+          oneOf:
+            - $ref: '#/components/schemas/RunUsage'
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: ['string', 'null']
+          format: date-time
+        finishedAt:
+          type: ['string', 'null']
+          format: date-time
+    CreateRunRequest:
+      type: object
+      required: [workspaceId, agent, input]
+      properties:
+        workspaceId:
+          type: string
+        agent:
+          $ref: '#/components/schemas/AgentType'
+        input:
+          type: string
+          minLength: 1
+          maxLength: 20000
+          description: User message that seeds the run.
+        documentIds:
+          type: array
+          items:
+            type: string
+          maxItems: 50
+          description: Optional subset of workspace documents to ground retrieval on; omitted means the whole workspace.
+        policy:
+          $ref: '#/components/schemas/RunPolicy'
+    ReviewState:
+      type: string
+      enum: [NEW, LEARNING, REVIEW, RELEARNING]
+    ReviewRating:
+      type: integer
+      enum: [1, 2, 3, 4]
+      description: FSRS rating — 1 Again, 2 Hard, 3 Good, 4 Easy.
+    ReviewItem:
+      type: object
+      required: [cardId, workspaceId, kind, prompt, answer, state, reps, lapses]
+      properties:
+        cardId:
+          type: string
+        workspaceId:
+          type: string
+        kind:
+          type: string
+          enum: [flashcard, mistake]
+          description: Whether the item is a flashcard or an open mistake from the mistake book.
+        prompt:
+          type: string
+          description: Question or front side shown first.
+        answer:
+          type: string
+          description: Answer or back side revealed after the learner responds.
+        state:
+          $ref: '#/components/schemas/ReviewState'
+        dueAt:
+          type: ['string', 'null']
+          format: date-time
+          description: When the item is due; null for items that were never reviewed (`NEW`).
+        reps:
+          type: integer
+          minimum: 0
+        lapses:
+          type: integer
+          minimum: 0
+        stability:
+          type: ['number', 'null']
+          description: FSRS stability in days.
+        difficulty:
+          type: ['number', 'null']
+          description: FSRS difficulty.
+    ReviewQueue:
+      type: object
+      required: [generatedAt, items]
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewItem'
+    ReviewAnswerRequest:
+      type: object
+      required: [cardId, rating]
+      properties:
+        cardId:
+          type: string
+        rating:
+          $ref: '#/components/schemas/ReviewRating'
+        reviewedAt:
+          type: ['string', 'null']
+          format: date-time
+          description: Optional client-observed review time; must not be earlier than the previous review (409 `CONFLICT` otherwise).
+        version:
+          type: integer
+          minimum: 1
+          description: Optional expected card version for optimistic concurrency.
+    ReviewAnswerResult:
+      type: object
+      required:
+        [
+          cardId,
+          rating,
+          state,
+          stability,
+          difficulty,
+          nextDueAt,
+          reps,
+          lapses,
+          reviewedAt,
+          schedulerVersion,
+        ]
+      properties:
+        cardId:
+          type: string
+        rating:
+          $ref: '#/components/schemas/ReviewRating'
+        state:
+          $ref: '#/components/schemas/ReviewState'
+        stability:
+          type: number
+        difficulty:
+          type: number
+        intervalDays:
+          type: integer
+          minimum: 0
+          description: Scheduled interval until the next review.
+        nextDueAt:
+          type: string
+          format: date-time
+        reps:
+          type: integer
+          minimum: 0
+        lapses:
+          type: integer
+          minimum: 0
+        reviewedAt:
+          type: string
+          format: date-time
+        schedulerVersion:
+          type: string
+          description: FSRS parameters/library version bound to the card record for rollback.
+    DocumentEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Document'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    DocumentListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    DocumentUploadSlotEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/DocumentUploadSlot'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    RunEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Run'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    ToolApprovalEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ToolApproval'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    ReviewQueueEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ReviewQueue'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    ReviewAnswerEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ReviewAnswerResult'
         meta:
           $ref: '#/components/schemas/Meta'

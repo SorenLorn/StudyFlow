@@ -56,3 +56,59 @@ export type CreateNoteRequest = ApiSchemas['CreateNoteRequest'];
 export type UpdateNoteRequest = ApiSchemas['UpdateNoteRequest'];
 export type HealthStatus = ApiSchemas['Health'];
 export type ReadinessStatus = ApiSchemas['Readiness'];
+
+// S0 contract freeze: documents, agent runs (SSE), and review.
+export type DocumentStatus = ApiSchemas['DocumentStatus'];
+export type Document = ApiSchemas['Document'];
+export type CreateUploadSlotRequest = ApiSchemas['CreateUploadSlotRequest'];
+export type FinalizeDocumentRequest = ApiSchemas['FinalizeDocumentRequest'];
+export type DocumentUploadSlot = ApiSchemas['DocumentUploadSlot'];
+export type AgentType = ApiSchemas['AgentType'];
+export type RunPolicy = ApiSchemas['RunPolicy'];
+export type RunStatus = ApiSchemas['RunStatus'];
+export type RunUsage = ApiSchemas['RunUsage'];
+export type RunError = ApiSchemas['RunError'];
+export type ToolApprovalStatus = ApiSchemas['ToolApprovalStatus'];
+export type ToolApproval = ApiSchemas['ToolApproval'];
+export type ResolveApprovalRequest = ApiSchemas['ResolveApprovalRequest'];
+export type Citation = ApiSchemas['Citation'];
+export type RunEventName = ApiSchemas['RunEventName'];
+export type RunStartedEvent = ApiSchemas['RunStartedEvent'];
+export type MessageDeltaEvent = ApiSchemas['MessageDeltaEvent'];
+export type ToolCallEvent = ApiSchemas['ToolCallEvent'];
+export type ToolResultEvent = ApiSchemas['ToolResultEvent'];
+export type RunCompletedEvent = ApiSchemas['RunCompletedEvent'];
+export type RunFailedEvent = ApiSchemas['RunFailedEvent'];
+export type RunCancelledEvent = ApiSchemas['RunCancelledEvent'];
+export type RunEvent = ApiSchemas['RunEvent'];
+export type Run = ApiSchemas['Run'];
+export type CreateRunRequest = ApiSchemas['CreateRunRequest'];
+export type ReviewState = ApiSchemas['ReviewState'];
+export type ReviewRating = ApiSchemas['ReviewRating'];
+export type ReviewItem = ApiSchemas['ReviewItem'];
+export type ReviewQueue = ApiSchemas['ReviewQueue'];
+export type ReviewAnswerRequest = ApiSchemas['ReviewAnswerRequest'];
+export type ReviewAnswerResult = ApiSchemas['ReviewAnswerResult'];
+
+/** Canonical SSE event names in stream order (see docs/API_CONTRACT.md §8). */
+export const RUN_EVENT_NAMES = [
+  'run.started',
+  'message.delta',
+  'tool.call',
+  'tool.result',
+  'tool.approval.required',
+  'tool.approval.resolved',
+  'citation',
+  'run.completed',
+  'run.failed',
+  'run.cancelled',
+] as const satisfies readonly RunEventName[];
+
+/** Terminal events: every run stream ends with exactly one of these. */
+export const RUN_TERMINAL_EVENT_NAMES = [
+  'run.completed',
+  'run.failed',
+  'run.cancelled',
+] as const satisfies readonly RunEventName[];
+
+export type RunTerminalEventName = (typeof RUN_TERMINAL_EVENT_NAMES)[number];
