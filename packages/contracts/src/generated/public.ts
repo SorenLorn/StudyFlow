@@ -247,6 +247,228 @@ export interface paths {
         patch: operations["updateNote"];
         trace?: never;
     };
+    "/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List documents in a workspace with their indexing status */
+        get: operations["listDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/documents/upload-slot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a document upload slot (presigned PUT URL)
+         * @description Creates a `PENDING` document record and returns a short-lived presigned PUT URL.
+         *     The client uploads the binary directly to S3-compatible storage (never through the JSON API),
+         *     then calls `POST /v1/documents/{documentId}/finalize`.
+         */
+        post: operations["createDocumentUploadSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Get document metadata and indexing status */
+        get: operations["getDocument"];
+        put?: never;
+        post?: never;
+        /** Delete a document (metadata, stored object, and indexed vectors) */
+        delete: operations["deleteDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/documents/{documentId}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finalize an uploaded document and trigger indexing
+         * @description Verifies the uploaded object, moves the document to `UPLOADED`, and triggers indexing
+         *     (`POST /internal/v1/documents/index`). The document then moves to `PROCESSING` and
+         *     finally `INDEXED` or `FAILED`.
+         */
+        post: operations["finalizeDocumentUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an agent run
+         * @description Authorizes the caller against the workspace, generates a public `runId`, records AI run
+         *     metadata, and starts the run on `services/ai` (`POST /internal/v1/agents/runs`).
+         *     Subscribe to `GET /v1/runs/{runId}/stream` to receive events.
+         *     Repeating the request with the same `Idempotency-Key` returns the original run.
+         */
+        post: operations["createRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        /** Get run status, final summary, and any pending approval */
+        get: operations["getRun"];
+        put?: never;
+        post?: never;
+        /**
+         * Request cancellation of a run
+         * @description Requests cancellation. The terminal `run.cancelled` event is emitted on the run stream and
+         *     no events (for example `message.delta`) follow it. Returns 409 `CONFLICT` when the run has
+         *     already reached a terminal state.
+         */
+        delete: operations["cancelRun"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs/{runId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Stream run events (Server-Sent Events)
+         * @description Opens an SSE stream of `RunEvent` frames. Each frame uses `event: <RunEventName>` and a JSON
+         *     `data` payload whose shape is selected by the event name (see `RunEvent`). Every stream
+         *     starts with `run.started` and ends with exactly one terminal event (`run.completed`,
+         *     `run.failed`, or `run.cancelled`). Frames carry a monotonically increasing `id`; reconnecting
+         *     with `Last-Event-ID` replays events after that id. Keep-alive comments (`: ping`) are sent
+         *     every 15 seconds. Unknown event names are forward-compatible no-ops for clients.
+         *     A stream for a run that already finished replays its stored events (or the terminal event)
+         *     and closes.
+         */
+        get: operations["streamRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs/{runId}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or deny a pending tool approval
+         * @description Records the decision for a `PENDING` `ToolApproval` and resumes the paused run on
+         *     `services/ai`. The decision must echo the approval `scope` unchanged. The
+         *     `tool.approval.resolved` event is emitted on the run stream.
+         */
+        post: operations["resolveRunApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the daily review queue (due cards and open mistakes) */
+        get: operations["getDueReviewQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a review rating and receive the next schedule
+         * @description Records the rating, computes the next FSRS state (stability, difficulty, nextDueAt) through
+         *     the server, and persists the result together with the scheduler version.
+         */
+        post: operations["answerReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -417,6 +639,315 @@ export interface components {
             data: components["schemas"]["NoteSummary"][];
             meta: components["schemas"]["Meta"];
         };
+        /**
+         * @description Document lifecycle: `PENDING` (upload slot issued) -> `UPLOADED` (upload finalized)
+         *     -> `PROCESSING` (indexing requested) -> `INDEXED` or `FAILED`.
+         * @enum {string}
+         */
+        DocumentStatus: "PENDING" | "UPLOADED" | "PROCESSING" | "INDEXED" | "FAILED";
+        Document: {
+            id: string;
+            workspaceId: string;
+            collectionId?: string | null;
+            title: string;
+            originalFilename?: string | null;
+            mimeType?: string | null;
+            sizeBytes?: number | null;
+            status: components["schemas"]["DocumentStatus"];
+            version: number;
+            /** @description Safe, user-facing reason when status is `FAILED`; never contains internal details. */
+            failureReason?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CreateUploadSlotRequest: {
+            workspaceId: string;
+            collectionId?: string | null;
+            /** @description Display title; defaults to `filename` when omitted. */
+            title?: string;
+            filename: string;
+            /**
+             * @description Supported source types: `application/pdf`, `text/markdown`, `text/plain`,
+             *     `application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
+             *     and `application/epub+zip`.
+             */
+            mimeType: string;
+            sizeBytes: number;
+        };
+        FinalizeDocumentRequest: {
+            /** @description Optional client-observed object size; the server verifies it against the stored object. */
+            sizeBytes?: number;
+            /** @description Optional SHA-256 of the uploaded object for integrity verification. */
+            checksumSha256?: string;
+        };
+        DocumentUploadSlot: {
+            documentId: string;
+            /**
+             * Format: uri
+             * @description Short-lived presigned PUT URL for direct upload to S3-compatible storage.
+             */
+            uploadUrl: string;
+            /** @enum {string} */
+            method: "PUT";
+            /** @description Headers the client must send with the upload request (for example `Content-Type`). */
+            headers: {
+                [key: string]: string;
+            };
+            /** @description Object key under which the uploaded file is stored. */
+            objectKey: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        /**
+         * @description Study agent family: `tutor` (Socratic tutor), `explainer`, `quiz` (quiz generator),
+         *     `reviewer` (review assistant), and `researcher` (research assistant).
+         * @enum {string}
+         */
+        AgentType: "tutor" | "explainer" | "quiz" | "reviewer" | "researcher";
+        /**
+         * @description Tool-permission mode: `ask` answers from retrieval only, `plan` may propose a plan without
+         *     side effects, and `craft` may call mutating tools that require approval.
+         * @default ask
+         * @enum {string}
+         */
+        RunPolicy: "ask" | "plan" | "craft";
+        /** @enum {string} */
+        RunStatus: "RUNNING" | "WAITING_APPROVAL" | "SUCCEEDED" | "FAILED" | "CANCELLED";
+        RunUsage: {
+            inputTokens?: number;
+            outputTokens?: number;
+            totalTokens?: number;
+        };
+        RunError: {
+            /** @description Canonical error code from `docs/API_CONTRACT.md` §5, for example `DEPENDENCY_UNAVAILABLE`. */
+            code: string;
+            message: string;
+            retryable: boolean;
+        };
+        /** @enum {string} */
+        ToolApprovalStatus: "PENDING" | "APPROVED" | "DENIED" | "EXPIRED" | "CANCELLED";
+        ToolApproval: {
+            id: string;
+            runId: string;
+            /** @description Identifier of the tool call from the matching `tool.call` event. */
+            callId: string;
+            tool: string;
+            /** @description Exact scope of the requested action; the decision must echo this value unchanged. */
+            scope: string;
+            /** @description Human-readable description of what the tool will do; never contains secrets. */
+            summary: string;
+            status: components["schemas"]["ToolApprovalStatus"];
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            /** Format: date-time */
+            resolvedAt?: string | null;
+        };
+        ResolveApprovalRequest: {
+            approvalId: string;
+            /** @enum {string} */
+            decision: "approve" | "deny";
+            /** @description Must match the pending approval's `scope`; mismatches are rejected with 409 `CONFLICT`. */
+            scope: string;
+        };
+        Citation: {
+            runId: string;
+            documentId: string;
+            chunkId: string;
+            /** @description Document title shown in the citation chip. */
+            title: string;
+            /** @description Zero-based chunk ordinal within the document. */
+            ordinal: number;
+            /** @description One-based page number when the source format provides pages. */
+            page?: number | null;
+        };
+        /**
+         * @description Canonical SSE event names. Every stream starts with `run.started` and ends with exactly one
+         *     terminal event: `run.completed`, `run.failed`, or `run.cancelled`.
+         * @enum {string}
+         */
+        RunEventName: "run.started" | "message.delta" | "tool.call" | "tool.result" | "tool.approval.required" | "tool.approval.resolved" | "citation" | "run.completed" | "run.failed" | "run.cancelled";
+        RunStartedEvent: {
+            runId: string;
+            agent: components["schemas"]["AgentType"];
+            /** Format: date-time */
+            startedAt: string;
+        };
+        MessageDeltaEvent: {
+            runId: string;
+            textDelta: string;
+        };
+        ToolCallEvent: {
+            runId: string;
+            callId: string;
+            tool: string;
+            /** @enum {string} */
+            status: "REQUESTED";
+            /** @description Redacted human-readable summary of the requested call. */
+            summary?: string | null;
+        };
+        ToolResultEvent: {
+            runId: string;
+            callId: string;
+            tool: string;
+            /** @enum {string} */
+            status: "SUCCEEDED" | "FAILED" | "DENIED";
+            /** @description Short, redacted human-readable result summary. */
+            summary?: string | null;
+        };
+        RunCompletedEvent: {
+            runId: string;
+            /** @enum {string} */
+            status: "SUCCEEDED";
+            usage?: components["schemas"]["RunUsage"] | null;
+            /** Format: date-time */
+            finishedAt: string;
+        };
+        RunFailedEvent: {
+            runId: string;
+            error: components["schemas"]["RunError"];
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
+        RunCancelledEvent: {
+            runId: string;
+            /** Format: date-time */
+            finishedAt: string;
+        };
+        /**
+         * @description Payload of one SSE frame; the SSE `event:` name selects the schema:
+         *     `run.started` -> `RunStartedEvent`, `message.delta` -> `MessageDeltaEvent`,
+         *     `tool.call` -> `ToolCallEvent`, `tool.result` -> `ToolResultEvent`,
+         *     `tool.approval.required` / `tool.approval.resolved` -> `ToolApproval`,
+         *     `citation` -> `Citation`, `run.completed` -> `RunCompletedEvent`,
+         *     `run.failed` -> `RunFailedEvent`, `run.cancelled` -> `RunCancelledEvent`.
+         */
+        RunEvent: components["schemas"]["RunStartedEvent"] | components["schemas"]["MessageDeltaEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["ToolApproval"] | components["schemas"]["Citation"] | components["schemas"]["RunCompletedEvent"] | components["schemas"]["RunFailedEvent"] | components["schemas"]["RunCancelledEvent"];
+        Run: {
+            /** @description Public run identifier (`run_<ULID>`); also used as the run handle in `services/ai`. */
+            id: string;
+            workspaceId: string;
+            agent: components["schemas"]["AgentType"];
+            policy: components["schemas"]["RunPolicy"];
+            status: components["schemas"]["RunStatus"];
+            /** @description Final assistant answer text once the run has completed; null before that. */
+            summary?: string | null;
+            error?: components["schemas"]["RunError"] | null;
+            /** @description The approval currently awaiting the user when status is `WAITING_APPROVAL`. */
+            pendingApproval?: components["schemas"]["ToolApproval"] | null;
+            usage?: components["schemas"]["RunUsage"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt?: string | null;
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
+        CreateRunRequest: {
+            workspaceId: string;
+            agent: components["schemas"]["AgentType"];
+            /** @description User message that seeds the run. */
+            input: string;
+            /** @description Optional subset of workspace documents to ground retrieval on; omitted means the whole workspace. */
+            documentIds?: string[];
+            policy?: components["schemas"]["RunPolicy"];
+        };
+        /** @enum {string} */
+        ReviewState: "NEW" | "LEARNING" | "REVIEW" | "RELEARNING";
+        /**
+         * @description FSRS rating — 1 Again, 2 Hard, 3 Good, 4 Easy.
+         * @enum {integer}
+         */
+        ReviewRating: 1 | 2 | 3 | 4;
+        ReviewItem: {
+            cardId: string;
+            workspaceId: string;
+            /**
+             * @description Whether the item is a flashcard or an open mistake from the mistake book.
+             * @enum {string}
+             */
+            kind: "flashcard" | "mistake";
+            /** @description Question or front side shown first. */
+            prompt: string;
+            /** @description Answer or back side revealed after the learner responds. */
+            answer: string;
+            state: components["schemas"]["ReviewState"];
+            /**
+             * Format: date-time
+             * @description When the item is due; null for items that were never reviewed (`NEW`).
+             */
+            dueAt?: string | null;
+            reps: number;
+            lapses: number;
+            /** @description FSRS stability in days. */
+            stability?: number | null;
+            /** @description FSRS difficulty. */
+            difficulty?: number | null;
+        };
+        ReviewQueue: {
+            /** Format: date-time */
+            generatedAt: string;
+            items: components["schemas"]["ReviewItem"][];
+        };
+        ReviewAnswerRequest: {
+            cardId: string;
+            rating: components["schemas"]["ReviewRating"];
+            /**
+             * Format: date-time
+             * @description Optional client-observed review time; must not be earlier than the previous review (409 `CONFLICT` otherwise).
+             */
+            reviewedAt?: string | null;
+            /** @description Optional expected card version for optimistic concurrency. */
+            version?: number;
+        };
+        ReviewAnswerResult: {
+            cardId: string;
+            rating: components["schemas"]["ReviewRating"];
+            state: components["schemas"]["ReviewState"];
+            stability: number;
+            difficulty: number;
+            /** @description Scheduled interval until the next review. */
+            intervalDays?: number;
+            /** Format: date-time */
+            nextDueAt: string;
+            reps: number;
+            lapses: number;
+            /** Format: date-time */
+            reviewedAt: string;
+            /** @description FSRS parameters/library version bound to the card record for rollback. */
+            schedulerVersion: string;
+        };
+        DocumentEnvelope: {
+            data: components["schemas"]["Document"];
+            meta: components["schemas"]["Meta"];
+        };
+        DocumentListEnvelope: {
+            data: components["schemas"]["Document"][];
+            meta: components["schemas"]["Meta"];
+        };
+        DocumentUploadSlotEnvelope: {
+            data: components["schemas"]["DocumentUploadSlot"];
+            meta: components["schemas"]["Meta"];
+        };
+        RunEnvelope: {
+            data: components["schemas"]["Run"];
+            meta: components["schemas"]["Meta"];
+        };
+        ToolApprovalEnvelope: {
+            data: components["schemas"]["ToolApproval"];
+            meta: components["schemas"]["Meta"];
+        };
+        ReviewQueueEnvelope: {
+            data: components["schemas"]["ReviewQueue"];
+            meta: components["schemas"]["Meta"];
+        };
+        ReviewAnswerEnvelope: {
+            data: components["schemas"]["ReviewAnswerResult"];
+            meta: components["schemas"]["Meta"];
+        };
     };
     responses: {
         /** @description Missing or invalid credentials */
@@ -473,11 +1004,22 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description Too many requests or provider quota reached */
+        RateLimited: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
     };
     parameters: {
         WorkspaceId: string;
         CollectionId: string;
         NoteId: string;
+        DocumentId: string;
+        RunId: string;
     };
     requestBodies: never;
     headers: never;
@@ -1007,6 +1549,363 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listDocuments: {
+        parameters: {
+            query: {
+                workspaceId: string;
+                collectionId?: string;
+                status?: components["schemas"]["DocumentStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document list (metadata only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentListEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createDocumentUploadSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUploadSlotRequest"];
+            };
+        };
+        responses: {
+            /** @description Upload slot created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUploadSlotEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["DependencyUnavailable"];
+        };
+    };
+    getDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    finalizeDocumentUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FinalizeDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Upload finalized and indexing triggered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createRun: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated key; repeating it returns the same run. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Run created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["DependencyUnavailable"];
+        };
+    };
+    getRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    cancelRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    streamRun: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Last processed SSE event id; events after this id are replayed first. */
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE stream of run events */
+            200: {
+                headers: {
+                    /** @description Always `no-cache`. */
+                    "Cache-Control"?: string;
+                    /** @description Always `no` (disables proxy buffering). */
+                    "X-Accel-Buffering"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example id: 1
+                     *     event: run.started
+                     *     data: {"runId":"run_01J0...","agent":"tutor","startedAt":"2026-12-29T00:00:00Z"}
+                     *
+                     *     id: 2
+                     *     event: message.delta
+                     *     data: {"runId":"run_01J0...","textDelta":"Cellular respiration has three main stages:"}
+                     *
+                     *     id: 3
+                     *     event: citation
+                     *     data: {"runId":"run_01J0...","documentId":"doc_01HZY...","chunkId":"chk_01HZZ...","title":"Cell Biology — Chapter 4","ordinal":12,"page":4}
+                     *
+                     *     id: 4
+                     *     event: run.completed
+                     *     data: {"runId":"run_01J0...","status":"SUCCEEDED","finishedAt":"2026-12-29T00:00:04Z"}
+                     */
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resolveRunApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Approval resolved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolApprovalEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getDueReviewQueue: {
+        parameters: {
+            query: {
+                workspaceId: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Review queue ordered by priority (due date, exam date, mistakes) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewQueueEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    answerReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Review recorded and next schedule computed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewAnswerEnvelope"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
