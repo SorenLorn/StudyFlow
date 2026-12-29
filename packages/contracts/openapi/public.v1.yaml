@@ -626,6 +626,90 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /v1/documents/{documentId}/content:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      operationId: getDocumentContent
+      tags: [Documents]
+      summary: Get extracted document text for reading and citation navigation
+      description: |
+        Returns the text extracted by `services/api` from the stored object. Available once the
+        document has been uploaded; indexing status is reported through `GET /v1/documents/{documentId}`.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200':
+          description: Extracted document content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentContentEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/documents/{documentId}/chunks/{chunkId}:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+      - $ref: '#/components/parameters/ChunkId'
+    get:
+      operationId: getDocumentChunk
+      tags: [Documents]
+      summary: Get one indexed chunk by id (for citation jump)
+      description: |
+        Returns the chunk text and location metadata matching a `Citation` payload. The caller must
+        have at least VIEWER membership in the document's workspace.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200':
+          description: Indexed document chunk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentChunkEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/documents/{documentId}/reindex:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    post:
+      operationId: reindexDocument
+      tags: [Documents]
+      summary: Retry or request re-indexing of an uploaded document
+      description: |
+        Moves an `UPLOADED`, `INDEXED`, or `FAILED` document to `PROCESSING` and triggers
+        `POST /internal/v1/documents/index` with the current document version. Requires EDITOR
+        membership. Returns `409 CONFLICT` when the document is `PENDING` or already `PROCESSING`.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '202':
+          description: Re-indexing requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/DependencyUnavailable'
   /v1/runs:
     post:
       operationId: createRun
@@ -926,6 +1010,12 @@ components:
         type: string
     DocumentId:
       name: documentId
+      in: path
+      required: true
+      schema:
+        type: string
+    ChunkId:
+      name: chunkId
       in: path
       required: true
       schema:
@@ -1327,6 +1417,59 @@ components:
       description: |
         Document lifecycle: `PENDING` (upload slot issued) -> `UPLOADED` (upload finalized)
         -> `PROCESSING` (indexing requested) -> `INDEXED` or `FAILED`.
+    DocumentFormat:
+      type: string
+      enum: [markdown, plain_text, pdf, docx, epub]
+      description: Original source format of the extracted document text.
+    DocumentContent:
+      type: object
+      required: [documentId, workspaceId, version, format, content, updatedAt]
+      properties:
+        documentId:
+          type: string
+        workspaceId:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        format:
+          $ref: '#/components/schemas/DocumentFormat'
+        content:
+          type: string
+          description: Text extracted by services/api (Markdown, plain text, or extracted PDF/DOCX/EPUB text).
+        updatedAt:
+          type: string
+          format: date-time
+    DocumentChunk:
+      type: object
+      required: [chunkId, documentId, ordinal, text]
+      properties:
+        chunkId:
+          type: string
+        documentId:
+          type: string
+        title:
+          type: string
+          description: Document title shown alongside the chunk.
+        ordinal:
+          type: integer
+          minimum: 0
+          description: Zero-based chunk ordinal within the document.
+        page:
+          type: ['integer', 'null']
+          minimum: 1
+          description: One-based page number when the source format provides pages.
+        heading:
+          type: ['string', 'null']
+          description: Nearest section heading when available.
+        text:
+          type: string
+        startOffset:
+          type: ['integer', 'null']
+          minimum: 0
+        endOffset:
+          type: ['integer', 'null']
+          minimum: 0
     Document:
       type: object
       required: [id, workspaceId, title, status, version, createdAt, updatedAt]
@@ -1847,6 +1990,22 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/DocumentUploadSlot'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    DocumentContentEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/DocumentContent'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    DocumentChunkEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/DocumentChunk'
         meta:
           $ref: '#/components/schemas/Meta'
     RunEnvelope:

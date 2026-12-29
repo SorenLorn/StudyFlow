@@ -12,6 +12,9 @@ import {
   type CreateUploadSlotRequest,
   type CreateWorkspaceRequest,
   type Document,
+  type DocumentChunk,
+  type DocumentContent,
+  type DocumentFormat,
   type DocumentStatus,
   type DocumentUploadSlot,
   type FinalizeDocumentRequest,
@@ -555,8 +558,11 @@ export class StudyFlowClient {
       params?: { collectionId?: string; status?: DocumentStatus }
     ) => Promise<Document[]>;
     get: (documentId: string) => Promise<Document>;
+    content: (documentId: string) => Promise<DocumentContent>;
+    chunk: (documentId: string, chunkId: string) => Promise<DocumentChunk>;
     createUploadSlot: (input: CreateUploadSlotRequest) => Promise<DocumentUploadSlot>;
     finalize: (documentId: string, input?: FinalizeDocumentRequest) => Promise<Document>;
+    reindex: (documentId: string) => Promise<Document>;
     remove: (documentId: string) => Promise<void>;
   };
 
@@ -647,10 +653,14 @@ export class StudyFlowClient {
           },
         }),
       get: (documentId) => http.request(doc(documentId)),
+      content: (documentId) => http.request(`${doc(documentId)}/content`),
+      chunk: (documentId, chunkId) =>
+        http.request(`${doc(documentId)}/chunks/${encodeURIComponent(chunkId)}`),
       createUploadSlot: (input) =>
         http.request('/v1/documents/upload-slot', { method: 'POST', body: input }),
       finalize: (documentId, input) =>
         http.request(`${doc(documentId)}/finalize`, { method: 'POST', body: input }),
+      reindex: (documentId) => http.request(`${doc(documentId)}/reindex`, { method: 'POST' }),
       remove: (documentId) => http.request(doc(documentId), { method: 'DELETE' }),
     };
 
@@ -710,6 +720,9 @@ export type {
   CreateUploadSlotRequest,
   CreateWorkspaceRequest,
   Document,
+  DocumentChunk,
+  DocumentContent,
+  DocumentFormat,
   DocumentStatus,
   DocumentUploadSlot,
   FinalizeDocumentRequest,

@@ -71,12 +71,14 @@ Goal: make the Web client the contract validator for the run/SSE flow before the
 
 | Deliverable                                    | Status       | Notes                                                                                                                                                |
 | ---------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SDK runs/documents/review methods + SSE helper | Done         | `packages/sdk` `runs.subscribe` / `subscribeRun` with Last-Event-ID, dedupe, terminal handling, reconnect, AbortController; 5 SDK tests pass.        |
+| SDK runs/documents/review methods + SSE helper | Done         | `packages/sdk` `runs.subscribe` / `subscribeRun` with Last-Event-ID, dedupe, terminal handling, reconnect, AbortController; 6 SDK tests pass.        |
 | API `/v1/runs` proxy + persistence             | Done (S1)    | `ai_runs` migration; create/get/cancel/approvals/SSE proxy; idempotency key; `503 DEPENDENCY_UNAVAILABLE` when AI is down; 7 new API e2e tests pass. |
-| Web chat shell                                 | Done (S1)    | `/workspaces/[workspaceId]/chat`: agent/policy selection, streaming text, citations, cancel, approval card.                                          |
+| Web chat shell                                 | Done (S1)    | `/workspaces/[workspaceId]/chat`: agent/policy selection, streaming text, citations, cancel, approval card; shared components live in `packages/ui`. |
 | End-to-end against real `services/ai`          | Planned (S2) | FastAPI + LangGraph + PostgreSQL/Redis checkpointer, weekend merge.                                                                                  |
 
 **Exit criteria:** Web renders a complete SSE stream from a stubbed or real internal service and ends with exactly one terminal event; `pnpm check` and API/SDK tests pass.
+
+> Follow-ups already added to `public.v1.yaml` (implementation Planned, Phase 2): `GET /v1/documents/{documentId}/content`, `GET /v1/documents/{documentId}/chunks/{chunkId}`, and `POST /v1/documents/{documentId}/reindex`.
 
 ## Phase 2 — Knowledge Ingestion and RAG (Planned)
 

@@ -59,7 +59,10 @@ export type ReadinessStatus = ApiSchemas['Readiness'];
 
 // S0 contract freeze: documents, agent runs (SSE), and review.
 export type DocumentStatus = ApiSchemas['DocumentStatus'];
+export type DocumentFormat = ApiSchemas['DocumentFormat'];
 export type Document = ApiSchemas['Document'];
+export type DocumentContent = ApiSchemas['DocumentContent'];
+export type DocumentChunk = ApiSchemas['DocumentChunk'];
 export type CreateUploadSlotRequest = ApiSchemas['CreateUploadSlotRequest'];
 export type FinalizeDocumentRequest = ApiSchemas['FinalizeDocumentRequest'];
 export type DocumentUploadSlot = ApiSchemas['DocumentUploadSlot'];

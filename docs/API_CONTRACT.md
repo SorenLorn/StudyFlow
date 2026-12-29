@@ -440,11 +440,12 @@ Binary files are stored in S3-compatible storage (MinIO locally), not in Postgre
 1. Client calls `POST /v1/documents/upload-slot` (`CreateUploadSlotRequest`) → `DocumentUploadSlot` with a presigned PUT URL, object key, required headers, and expiry; `services/api` stores a `PENDING` document record.
 2. Client uploads the object directly to S3-compatible storage with the returned method and headers (never through the JSON API, whose body limit is 2 MB).
 3. Client calls `POST /v1/documents/{documentId}/finalize` → `services/api` verifies the object, moves the document to `UPLOADED`, and triggers indexing (§7.2); status transitions `UPLOADED` → `PROCESSING` → `INDEXED` or `FAILED` (observed via `GET /v1/documents/{documentId}`).
-4. `DELETE /v1/documents/{documentId}` removes metadata, the stored object, and indexed vectors. Downloads use short-lived presigned GET URLs or an authenticated proxy (an additive endpoint when implemented) — authorization is always enforced by `services/api`.
+4. Reading and citation navigation: `GET /v1/documents/{documentId}/content` returns the extracted text (`DocumentContent`); `GET /v1/documents/{documentId}/chunks/{chunkId}` returns one indexed chunk (`DocumentChunk`) matching a `Citation`; `POST /v1/documents/{documentId}/reindex` requests retry/re-indexing for `UPLOADED`, `INDEXED`, or `FAILED` documents and returns `409 CONFLICT` while `PENDING` or `PROCESSING`.
+5. `DELETE /v1/documents/{documentId}` removes metadata, the stored object, and indexed vectors. Downloads use short-lived presigned GET URLs or an authenticated proxy (an additive endpoint when implemented) — authorization is always enforced by `services/api`.
 
 ## 10. OpenAPI and TypeScript Type Generation (Implemented for public API in Phase 1; S0 freeze)
 
-- Canonical specs live in `packages/contracts/openapi/*.yaml`. The public API spec is `packages/contracts/openapi/public.v1.yaml` (Phase 1 endpoints implemented; documents, runs, and review endpoints contract-frozen by S0 and **Planned**). The internal `/internal/v1` contract is frozen in §7–§8 of this document; a machine-readable internal OpenAPI file is Planned (Phase 2), and Pydantic models in `services/ai` must mirror it.
+- Canonical specs live in `packages/contracts/openapi/*.yaml`. The public API spec is `packages/contracts/openapi/public.v1.yaml` (Phase 1 endpoints implemented; documents, runs, and review endpoints contract-frozen by S0 and **Planned**; document content/chunk reading and re-index endpoints were added as S0 follow-ups and remain **Planned**). The internal `/internal/v1` contract is frozen in §7–§8 of this document; a machine-readable internal OpenAPI file is Planned (Phase 2), and Pydantic models in `services/ai` must mirror it.
 - TypeScript types are generated from the OpenAPI specs using `openapi-typescript` into `packages/contracts/src/generated/`. Generated files are build artifacts and must not be hand-edited.
 - `packages/sdk` imports generated types and exposes a typed fetch client for health, auth, workspaces, collections, notes, documents, runs, and review plus the run SSE helper (`runs.subscribe` / `subscribeRun`) implemented under `packages/sdk`.
 - Python models in `services/ai` mirror the same schemas with Pydantic; contract tests validate request/response fixtures in both services.
@@ -462,9 +463,9 @@ Binary files are stored in S3-compatible storage (MinIO locally), not in Postgre
 
 ## 12. Open Contract Follow-ups (Pre-S1/S3)
 
-These items are intentionally **not** part of the S0 freeze; resolve them contract-first before implementing the dependent UI or service work:
+These items are tracked contract-first before the dependent UI or service work is implemented:
 
-1. **Document content/chunk retrieval for citation jump** — `Citation` carries `documentId`, `chunkId`, `title`, `ordinal`, and `page`, but no public endpoint returns document text, chunk content, or a download URL yet. Add an additive `/v1/documents/{documentId}/content` (or chunk) endpoint before wiring citation navigation in S1/S3.
-2. **Re-index/retry endpoint** — the public contract has `finalize` and `delete` but no explicit retry/re-index action required by the Phase 2 roadmap.
+1. **Document content/chunk retrieval for citation jump** — **Resolved in the contract (implementation Planned, Phase 2):** `GET /v1/documents/{documentId}/content` returns `DocumentContent`; `GET /v1/documents/{documentId}/chunks/{chunkId}` returns `DocumentChunk` matching a `Citation`.
+2. **Re-index/retry endpoint** — **Resolved in the contract (implementation Planned, Phase 2):** `POST /v1/documents/{documentId}/reindex` returns `202` `DocumentEnvelope` for `UPLOADED`/`INDEXED`/`FAILED` documents, `409 CONFLICT` for `PENDING`/`PROCESSING`.
 3. **Run history list** — `GET /v1/runs/{runId}` exists, but a workspace-scoped `GET /v1/runs` listing is not defined; decide before Phase 3 run inspection.
 4. **Internal machine-readable spec** — `docs/API_CONTRACT.md` §7–§8 remains the source of truth for `/internal/v1` until an OpenAPI file and Python Pydantic mirrors are added in Phase 2.

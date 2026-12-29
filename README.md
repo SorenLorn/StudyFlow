@@ -230,7 +230,7 @@ StudyFlow is designed for close two-maintainer collaboration with room for commu
 | `services/api` (NestJS + Prisma)                                 | Implemented (Phase 1 + S1) — auth, workspaces, collections, notes, health, `/v1/runs` proxy/SSE/approvals/cancel        |
 | `apps/web` (Next.js)                                             | Implemented (Phase 1 + S1) — login, workspaces, collections, Markdown note editor, chat route (`/workspaces/[id]/chat`) |
 | Contract freeze (S0)                                             | Public `/v1` + `/internal/v1` contracts frozen on branch; ADR-0008 Proposed                                             |
-| Automated tests                                                  | API unit (12) + e2e (22) + SDK (5) pass locally; web build passes; CI test wiring pending                               |
+| Automated tests                                                  | API unit (12) + e2e (22) + SDK (6) pass locally; web build passes; CI workflow updated (remote run pending)             |
 | AI service, RAG, agents, Desktop, Mobile                         | Not started — Planned (Phase 2+)                                                                                        |
 
 ## License

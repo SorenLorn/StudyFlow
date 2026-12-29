@@ -181,10 +181,10 @@ Baseline workflow: `.github/workflows/ci.yml`
 
 - Runs on pushes and pull requests targeting `main`.
 - Uses pnpm `10.34.10` and Node.js 22 with `pnpm install --frozen-lockfile`.
-- Runs `pnpm check`, `pnpm lint`, and `pnpm format:check`.
-- No database services or application builds yet.
+- Jobs: `repository-check` (check, lint, format), `client-checks` (build packages, SDK tests, Web typecheck/build), and `api-tests` (PostgreSQL service, Prisma generate, API unit/e2e).
+- New jobs have not yet been observed on GitHub Actions; record the first remote run result in the PR/issue.
 
-Additional workflows (API unit/integration tests with a PostgreSQL service container, contract checks, Docker image builds, Python checks with uv) are **Planned** and require a CI workflow change. API tests already pass locally (`pnpm test:api`).
+Additional workflows (contract checks, Docker image builds, Python checks with uv, Desktop/Mobile checks) are **Planned** and require further CI changes.
 
 ## 9. Troubleshooting
 

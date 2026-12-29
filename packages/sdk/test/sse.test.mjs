@@ -191,3 +191,27 @@ test('SDK exports the canonical event names and terminal event set', () => {
     'run.cancelled',
   ]);
 });
+
+test('documents content, chunk, and reindex methods use the contracted paths', async () => {
+  const calls = [];
+  const client = createStudyFlowClient({
+    baseUrl: 'http://api.test',
+    fetch: async (url, init) => {
+      calls.push({ url, method: init.method });
+      return new Response(JSON.stringify({ data: {}, meta: { requestId: 'req-doc' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+  });
+
+  await client.documents.content('doc_1');
+  await client.documents.chunk('doc_1', 'chk_2');
+  await client.documents.reindex('doc_1');
+
+  assert.deepEqual(calls, [
+    { url: 'http://api.test/v1/documents/doc_1/content', method: 'GET' },
+    { url: 'http://api.test/v1/documents/doc_1/chunks/chk_2', method: 'GET' },
+    { url: 'http://api.test/v1/documents/doc_1/reindex', method: 'POST' },
+  ]);
+});

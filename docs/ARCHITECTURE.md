@@ -154,7 +154,7 @@ infrastructure/
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `packages/contracts` | OpenAPI 3.1 specs, JSON Schema models, event schemas, and generated types for TypeScript (and Pydantic mapping in Python).         | Implemented (Phase 1 public API; internal AI spec planned Phase 2)                                      |
 | `packages/sdk`       | Typed fetch client, error normalization, pagination helpers, and SSE streaming helpers for public API consumers.                   | Implemented (Phase 1 fetch client + error normalization; S1 runs/documents/review clients + SSE helper) |
-| `packages/ui`        | Design tokens, theme primitives, and accessible React DOM components shared by Web and Desktop webview. Mobile shares tokens only. | Implemented (Phase 1 tokens + initial primitives)                                                       |
+| `packages/ui`        | Design tokens, theme primitives, and accessible React DOM components shared by Web and Desktop webview. Mobile shares tokens only. | Implemented (Phase 1 tokens + initial primitives; S1 adds ChatMessage/CitationChip/ApprovalCard)        |
 
 ## 5. Communication Patterns
 
@@ -231,11 +231,11 @@ The final production default will be recorded as an ADR during Phase 2.
 
 ## 9. Deployment Topology
 
-| Environment       | Intended Setup                                                                                        | Status                                                      |
-| ----------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Local development | Host processes for apps/services + Docker Compose for PostgreSQL, Redis, Qdrant, MinIO.               | Verified locally (Phase 1): all containers healthy          |
-| CI                | Root pnpm checks: skeleton, boundaries, lint, format.                                                 | Baseline runs in GitHub Actions; API tests not yet wired in |
-| Production        | Containerized API/AI services, managed PostgreSQL/Redis/S3, dedicated Qdrant or managed vector store. | Planned                                                     |
+| Environment       | Intended Setup                                                                                        | Status                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Local development | Host processes for apps/services + Docker Compose for PostgreSQL, Redis, Qdrant, MinIO.               | Verified locally (Phase 1): all containers healthy                     |
+| CI                | Root pnpm checks: skeleton, boundaries, lint, format.                                                 | Jobs for SDK, Web build, and API tests added; first remote run pending |
+| Production        | Containerized API/AI services, managed PostgreSQL/Redis/S3, dedicated Qdrant or managed vector store. | Planned                                                                |
 
 ## 10. Open Decisions
 

@@ -4,7 +4,14 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
-import { Alert, Button, Card } from '@studyflow/ui';
+import {
+  Alert,
+  ApprovalCard,
+  Button,
+  Card,
+  ChatMessage,
+  type CitationChipData,
+} from '@studyflow/ui';
 import type {
   AgentType,
   Citation,
@@ -64,7 +71,7 @@ export default function WorkspaceChatPage() {
   const [error, setError] = useState<string | null>(null);
   const [pendingApproval, setPendingApproval] = useState<ToolApproval | null>(null);
   const [approvalBusy, setApprovalBusy] = useState(false);
-  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  const [selectedCitation, setSelectedCitation] = useState<CitationChipData | null>(null);
   const [activity, setActivity] = useState<string | null>(null);
 
   const assistantIdRef = useRef<string | null>(null);
@@ -354,44 +361,20 @@ export default function WorkspaceChatPage() {
               </div>
             ) : (
               messages.map((message) => (
-                <article
+                <ChatMessage
                   key={message.id}
-                  className={`sf-chat-message ${
-                    message.role === 'user' ? 'sf-chat-user' : 'sf-chat-assistant'
-                  } ${message.failed ? 'is-failed' : ''}`}
-                >
-                  <p className="sf-eyebrow sf-chat-role">
-                    {message.role === 'user' ? 'You' : agent}
-                  </p>
-                  {message.role === 'assistant' ? (
-                    <div className="sf-chat-markdown">
-                      {message.text ? (
-                        <ReactMarkdown>{message.text}</ReactMarkdown>
-                      ) : (
-                        <p className="sf-muted sf-small">Waiting for the first token…</p>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="sf-chat-text">{message.text}</p>
-                  )}
-                  {message.citations.length > 0 ? (
-                    <div className="sf-chat-citations" aria-label="Citations">
-                      {message.citations.map((citation) => (
-                        <button
-                          key={`${citation.documentId}:${citation.chunkId}`}
-                          type="button"
-                          className="sf-citation-chip"
-                          onClick={() => setSelectedCitation(citation)}
-                        >
-                          {citation.title}
-                          {citation.page !== null && citation.page !== undefined
-                            ? ` · p.${citation.page}`
-                            : ` · §${citation.ordinal + 1}`}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </article>
+                  role={message.role}
+                  authorLabel={message.role === 'user' ? 'You' : agent}
+                  text={message.text}
+                  citations={message.citations}
+                  failed={message.failed}
+                  renderMarkdown={
+                    message.role === 'assistant'
+                      ? (text) => <ReactMarkdown>{text}</ReactMarkdown>
+                      : undefined
+                  }
+                  onCitationClick={message.role === 'assistant' ? setSelectedCitation : undefined}
+                />
               ))
             )}
           </div>
@@ -421,36 +404,16 @@ export default function WorkspaceChatPage() {
           ) : null}
 
           {pendingApproval ? (
-            <div className="sf-chat-approval" role="alert">
-              <div>
-                <p className="sf-eyebrow">Approval required</p>
-                <p className="sf-chat-approval-title">
-                  {pendingApproval.summary || pendingApproval.tool}
-                </p>
-                <p className="sf-muted sf-small">
-                  Tool <span className="sf-mono">{pendingApproval.tool}</span> · scope{' '}
-                  <span className="sf-mono">{pendingApproval.scope}</span>
-                </p>
-              </div>
-              <div className="sf-chat-approval-actions">
-                <Button
-                  size="sm"
-                  onClick={() => void handleApproval('approve')}
-                  loading={approvalBusy}
-                  disabled={approvalBusy}
-                >
-                  Approve
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void handleApproval('deny')}
-                  disabled={approvalBusy}
-                >
-                  Deny
-                </Button>
-              </div>
-            </div>
+            <ApprovalCard
+              approval={{
+                id: pendingApproval.id,
+                tool: pendingApproval.tool,
+                scope: pendingApproval.scope,
+                summary: pendingApproval.summary,
+              }}
+              onResolve={(decision) => void handleApproval(decision)}
+              busy={approvalBusy}
+            />
           ) : null}
 
           <form className="sf-chat-form" onSubmit={handleSubmit}>

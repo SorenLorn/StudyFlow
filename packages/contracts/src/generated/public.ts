@@ -330,6 +330,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/documents/{documentId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get extracted document text for reading and citation navigation
+         * @description Returns the text extracted by `services/api` from the stored object. Available once the
+         *     document has been uploaded; indexing status is reported through `GET /v1/documents/{documentId}`.
+         */
+        get: operations["getDocumentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/documents/{documentId}/chunks/{chunkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+                chunkId: components["parameters"]["ChunkId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get one indexed chunk by id (for citation jump)
+         * @description Returns the chunk text and location metadata matching a `Citation` payload. The caller must
+         *     have at least VIEWER membership in the document's workspace.
+         */
+        get: operations["getDocumentChunk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/documents/{documentId}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry or request re-indexing of an uploaded document
+         * @description Moves an `UPLOADED`, `INDEXED`, or `FAILED` document to `PROCESSING` and triggers
+         *     `POST /internal/v1/documents/index` with the current document version. Requires EDITOR
+         *     membership. Returns `409 CONFLICT` when the document is `PENDING` or already `PROCESSING`.
+         */
+        post: operations["reindexDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs": {
         parameters: {
             query?: never;
@@ -645,6 +716,36 @@ export interface components {
          * @enum {string}
          */
         DocumentStatus: "PENDING" | "UPLOADED" | "PROCESSING" | "INDEXED" | "FAILED";
+        /**
+         * @description Original source format of the extracted document text.
+         * @enum {string}
+         */
+        DocumentFormat: "markdown" | "plain_text" | "pdf" | "docx" | "epub";
+        DocumentContent: {
+            documentId: string;
+            workspaceId: string;
+            version: number;
+            format: components["schemas"]["DocumentFormat"];
+            /** @description Text extracted by services/api (Markdown, plain text, or extracted PDF/DOCX/EPUB text). */
+            content: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DocumentChunk: {
+            chunkId: string;
+            documentId: string;
+            /** @description Document title shown alongside the chunk. */
+            title?: string;
+            /** @description Zero-based chunk ordinal within the document. */
+            ordinal: number;
+            /** @description One-based page number when the source format provides pages. */
+            page?: number | null;
+            /** @description Nearest section heading when available. */
+            heading?: string | null;
+            text: string;
+            startOffset?: number | null;
+            endOffset?: number | null;
+        };
         Document: {
             id: string;
             workspaceId: string;
@@ -932,6 +1033,14 @@ export interface components {
             data: components["schemas"]["DocumentUploadSlot"];
             meta: components["schemas"]["Meta"];
         };
+        DocumentContentEnvelope: {
+            data: components["schemas"]["DocumentContent"];
+            meta: components["schemas"]["Meta"];
+        };
+        DocumentChunkEnvelope: {
+            data: components["schemas"]["DocumentChunk"];
+            meta: components["schemas"]["Meta"];
+        };
         RunEnvelope: {
             data: components["schemas"]["Run"];
             meta: components["schemas"]["Meta"];
@@ -1019,6 +1128,7 @@ export interface components {
         CollectionId: string;
         NoteId: string;
         DocumentId: string;
+        ChunkId: string;
         RunId: string;
     };
     requestBodies: never;
@@ -1692,6 +1802,84 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getDocumentContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Extracted document content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContentEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDocumentChunk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+                chunkId: components["parameters"]["ChunkId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Indexed document chunk */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentChunkEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    reindexDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Re-indexing requested */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["DependencyUnavailable"];
         };
     };
     createRun: {

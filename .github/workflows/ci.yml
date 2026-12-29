@@ -44,3 +44,82 @@ jobs:
 
       - name: Check formatting
         run: pnpm format:check
+
+  client-checks:
+    name: Packages, SDK tests, and Web build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages
+        run: pnpm run build:packages
+
+      - name: SDK unit tests
+        run: pnpm --filter @studyflow/sdk test
+
+      - name: Web typecheck and production build
+        run: pnpm --filter @studyflow/web typecheck && pnpm --filter @studyflow/web build
+
+  api-tests:
+    name: API unit and e2e tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: studyflow
+          POSTGRES_PASSWORD: studyflow_dev
+          POSTGRES_DB: studyflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U studyflow -d studyflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://studyflow:studyflow_dev@localhost:5432/studyflow_test
+      TEST_DATABASE_URL: postgresql://studyflow:studyflow_dev@localhost:5432/studyflow_test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @studyflow/api prisma:generate
+
+      - name: API unit tests
+        run: pnpm --filter @studyflow/api test
+
+      - name: API e2e tests (creates and migrates studyflow_test)
+        run: pnpm --filter @studyflow/api test:e2e

@@ -4,7 +4,7 @@
 
 ## Contents
 
-- `openapi/public.v1.yaml` — OpenAPI 3.1 specification of the public API: Phase 1 endpoints (health, auth, workspaces, collections, notes) plus S0 contract-frozen **Planned** endpoints (documents, runs, review).
+- `openapi/public.v1.yaml` — OpenAPI 3.1 specification of the public API: Phase 1 endpoints (health, auth, workspaces, collections, notes) plus S0 contract-frozen **Planned** endpoints (documents, runs, review) and follow-up document content/chunk/reindex endpoints.
 - `src/generated/public.ts` — TypeScript types generated with `openapi-typescript` (build artifact; do not hand-edit).
 - `src/envelope.ts` — canonical error codes, `ErrorEnvelope` / `SuccessEnvelope` types, named aliases for all schema models, and the canonical `RUN_EVENT_NAMES` / `RUN_TERMINAL_EVENT_NAMES` constants.
 
