@@ -6,7 +6,8 @@
 
 - Next.js (App Router) + TypeScript
 - Shared UI primitives from `packages/ui`
-- API client from `packages/sdk`
+- API client from `packages/sdk` (generated types from `packages/contracts`)
+- Shared tooling from the root pnpm workspace (`tsconfig.base.json`, ESLint, Prettier)
 
 ## Planned Responsibilities
 

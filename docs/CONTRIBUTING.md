@@ -1,6 +1,6 @@
 # Contributing to StudyFlow
 
-Thank you for your interest in StudyFlow. The project is in Phase 0 (Foundation), so contribution rules are intentionally lightweight but strict about quality and coordination.
+Thank you for your interest in StudyFlow. The project is in Phase 0.2 (Engineering Infrastructure & Architecture Readiness), so contribution rules are intentionally lightweight but strict about quality and coordination.
 
 ## 1. Collaboration Model (Two Maintainers)
 
@@ -12,7 +12,7 @@ StudyFlow is initially maintained by two core maintainers working in parallel on
 - **Claim work before starting.** Open or comment on an issue describing the scope, affected paths, and planned approach before writing significant code, to prevent overlapping edits.
 - **File ownership is by service boundary, not exclusive.** Coordinate in the issue/PR when a change spans `services/api`, `services/ai`, and `packages/contracts`.
 - **Unavailability rule.** If the other maintainer is unreachable, non-urgent PRs wait. For urgent breakage on `main`, either maintainer may revert the offending change and must request a follow-up review within one working day.
-- **Architecture decisions.** Changes to service boundaries, data ownership, auth, or storage require a short ADR in `docs/adr/` (to be created) and agreement from both maintainers.
+- **Architecture decisions.** Changes to service boundaries, data ownership, auth, or storage require a short ADR in [`docs/adr/`](adr/README.md) and agreement from both maintainers.
 - **Community contributions.** External PRs require at least one maintainer approval and follow the same checks and conventions.
 
 ### Suggested Workflow
@@ -63,12 +63,14 @@ These standards apply as each workspace is bootstrapped in Phase 1+:
 
 - Strict TypeScript (`strict: true`); avoid `any` unless justified.
 - Shared types must come from `packages/contracts` or `packages/sdk` rather than being duplicated.
-- Follow the repository ESLint/Prettier configuration once added.
+- Shared compiler settings live in `tsconfig.base.json`; workspace configs extend it.
+- Follow the root `eslint.config.mjs` (ESLint flat config) and `.prettierrc.json`; run `pnpm lint` and `pnpm format:check`.
 - Keep React components accessible (semantic HTML, keyboard navigation, focus states).
 
 ### Python (services/ai)
 
 - Python 3.12+, type hints required for public functions.
+- Managed independently with `uv` (`services/ai/pyproject.toml`, committed `services/ai/uv.lock`); do **not** add Python packages to pnpm. See [ADR-0002](adr/ADR-0002-python-dependency-management.md).
 - Formatting and linting with Ruff; static typing with mypy or pyright (to be configured in Phase 2).
 - Pydantic models for request/response boundaries.
 - Avoid blocking the event loop in async endpoints.
@@ -86,11 +88,11 @@ These standards apply as each workspace is bootstrapped in Phase 1+:
 
 ## 5. Testing Expectations
 
-- **Docs-only changes:** run `node scripts/check-skeleton.mjs`.
+- **Docs-only changes:** run `pnpm check`, `pnpm lint`, and `pnpm format:check`.
 - **Code changes (from Phase 1):** add or update unit tests for changed logic and run the relevant workspace checks before requesting review.
 - **Contract changes:** update schema files and both consumer sides (NestJS and FastAPI) or land them in a coordinated sequence.
 - **Infrastructure changes:** document verification steps in the PR (for example, `docker compose config` and a smoke start).
-- Do not claim tests passed unless they were actually run and their output was observed.
+- Do not claim tests passed unless they were actually run and their output was observed. Record unverified items explicitly.
 
 ## 6. Documentation
 
@@ -104,13 +106,16 @@ These standards apply as each workspace is bootstrapped in Phase 1+:
 - [ ] Scope is focused and linked to an issue.
 - [ ] Planned vs. implemented status is clearly stated.
 - [ ] Documentation updated where needed.
-- [ ] `node scripts/check-skeleton.mjs` passes (and workspace tests once available).
-- [ ] No secrets, large binaries, or generated artifacts committed.
-- [ ] Reviewed by the other maintainer (or a maintainer for community PRs).
+- [ ] `pnpm check` (skeleton + workspace boundary checks)
+- [ ] `pnpm lint`
+- [ ] `pnpm format:check`
+- [ ] Workspace tests (list command below, once available)
+- [ ] No secrets, large binaries, or generated artifacts committed
+- [ ] Reviewed by the other maintainer (or a maintainer for community PRs)
 
 ## 8. Reporting Security Issues
 
-Please do not open a public issue for security vulnerabilities. Contact the maintainers privately through the repository's security reporting channel (to be configured) and include reproduction details and impact.
+Please do not open a public issue for security vulnerabilities. Follow [SECURITY.md](../SECURITY.md) and report privately through GitHub Security Advisories (repository **Security** tab). Include reproduction details and impact.
 
 ## 9. License
 

@@ -1,0 +1,8 @@
+packages:
+  - 'apps/*'
+  - 'services/api'
+  - 'packages/*'
+
+# NOTE: services/ai is a Python service managed independently with uv
+# (see docs/adr/ADR-0002-python-dependency-management.md). It is intentionally
+# excluded from the pnpm workspace so Python tooling is never mixed into pnpm.

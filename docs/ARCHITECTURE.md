@@ -1,18 +1,19 @@
 # StudyFlow Architecture
 
-> **Status:** Draft v0.1 (Phase 0). This document describes the target architecture. No application services are implemented yet; every module referenced below is **Planned** unless stated otherwise.
+> **Status:** Draft v0.2 (Phase 0.2). This document describes the target architecture. No application services are implemented yet; every module referenced below is **Planned** unless stated otherwise. Tooling decisions are recorded in [docs/adr/](adr/README.md).
 
 ## 1. Architectural Goals
 
 StudyFlow is designed as an independent, AI-native learning workspace with the following goals:
 
 1. **Clear service boundaries** — keep business logic in the NestJS API and AI orchestration in the Python FastAPI service.
-2. **Shared contracts** — TypeScript and Python communicate through versioned schemas rather than ad-hoc payloads.
+2. **Shared contracts** — TypeScript and Python communicate through versioned OpenAPI/JSON Schema contracts rather than ad-hoc payloads.
 3. **Cross-platform consistency** — Web, Desktop, and Mobile consume the same public API and SDK.
 4. **Knowledge ownership** — user notes, documents, and learning progress are first-class, portable data.
 5. **Grounded AI** — retrieval results carry document references so answers can be cited and verified.
-6. **Incremental delivery** — start with infrastructure and contracts, then add vertical slices one phase at a time.
+6. **Incremental delivery** — start with infrastructure, tooling, and contracts, then add vertical slices one phase at a time.
 7. **Local-first readiness** — Desktop and Mobile are expected to tolerate intermittent connectivity and sync later.
+8. **Polyglot without tool mixing** — JS/TS workspaces use pnpm; the Python AI service uses uv independently.
 
 ## 2. System Context
 
@@ -31,23 +32,25 @@ flowchart LR
         AI["AI Service<br/>FastAPI + LangGraph"]
     end
 
-    subgraph Storage["Data Stores"]
+    subgraph Storage["Data Stores (Compose prepared)"]
         PG[("PostgreSQL<br/>+ pgvector option")]
         Redis[("Redis")]
         Qdrant[("Qdrant")]
+        MinIO[("MinIO<br/>S3-compatible")]
     end
 
     User --> Web
     User --> Desktop
     User --> Mobile
 
-    Web -->|"HTTPS / JSON / SSE"| API
-    Desktop -->|"HTTPS / JSON / SSE"| API
-    Mobile -->|"HTTPS / JSON / SSE"| API
+    Web -->|"HTTPS REST / SSE"| API
+    Desktop -->|"HTTPS REST / SSE"| API
+    Mobile -->|"HTTPS REST / SSE"| API
 
-    API -->|"Internal HTTP / SSE"| AI
+    API -->|"Internal REST / SSE"| AI
     API --> PG
     API --> Redis
+    API --> MinIO
     AI --> Qdrant
     AI --> PG
     AI --> Redis
@@ -61,8 +64,8 @@ apps/
   desktop/    Tauri 2 + Rust desktop shell and core
   mobile/     React Native + Expo mobile client
 services/
-  api/        NestJS system of record and public API
-  ai/         FastAPI + LangGraph AI orchestration and RAG
+  api/        NestJS system of record and public API (pnpm workspace member)
+  ai/         FastAPI + LangGraph AI orchestration and RAG (uv-managed Python project)
 packages/
   contracts/  OpenAPI, JSON Schema, and generated shared types
   sdk/        TypeScript client for the public API
@@ -71,33 +74,41 @@ infrastructure/
   docker/     Local infrastructure Compose stack
 ```
 
+### Tooling Ownership
+
+| Ecosystem | Tooling                                                                     | Scope                                                | ADR                                                         |
+| --------- | --------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
+| JS/TS     | pnpm 10 workspaces, TypeScript 5.9, ESLint 10 flat config, Prettier 3       | `apps/*`, `services/api`, `packages/*`, root scripts | [ADR-0001](adr/ADR-0001-monorepo-tooling-and-boundaries.md) |
+| Python    | uv + `pyproject.toml` + committed `uv.lock` (Planned Phase 2), Ruff, pytest | `services/ai` only — **not** in pnpm workspace       | [ADR-0002](adr/ADR-0002-python-dependency-management.md)    |
+| Rust      | Cargo / Tauri CLI                                                           | `apps/desktop` (Planned Phase 5)                     | —                                                           |
+
 ### Dependency Direction
 
-- `apps/*` may depend on `packages/sdk` and `packages/ui`. Clients **must not** call `services/ai` directly.
+- `apps/*` may depend on `packages/sdk` and `packages/contracts`; `apps/web` and `apps/desktop` may also use `packages/ui`.
+- `apps/mobile` must **not** depend on `packages/ui` (React DOM components); it may consume shared tokens and `packages/sdk`/`packages/contracts`.
 - `packages/sdk` may depend on `packages/contracts`.
-- `packages/contracts` has no dependency on runtime application code.
-- `services/api` owns the public HTTP surface and calls `services/ai` over an internal versioned API.
+- `packages/contracts` has no dependency on runtime application code or other workspace packages.
+- `packages/ui` may depend on `packages/contracts` only.
+- `services/api` owns the public HTTP surface and may depend only on `packages/contracts` and `packages/sdk`; it calls `services/ai` over HTTP, never via package import.
 - `services/ai` never reads or writes core user tables directly; it receives inputs from `services/api` and writes only to AI-owned storage keys/collections.
 - `apps/desktop` may eventually host local Rust modules for file access, offline cache, and secure storage; those modules remain behind a Tauri command boundary.
 
-### Boundary Enforcement (Planned)
-
-Phase 1 will introduce workspace manifests and lint rules to enforce these rules automatically. Until then, they are reviewed manually.
+`scripts/check-boundaries.mjs` enforces the pnpm workspace membership and these dependency rules as workspace manifests are added.
 
 ## 4. Service Boundaries
 
 ### 4.1 Web Client — `apps/web`
 
-**Status:** Planned
+**Status:** Planned (Phase 1)
 
 - Next.js (App Router) + TypeScript.
 - Renders the learning workspace, knowledge editor, study dashboards, and AI chat surfaces.
-- Talks to the NestJS public API; uses cookies/tokens according to the auth design once finalized.
-- Shares UI primitives with Desktop via `packages/ui` where practical.
+- Talks to the NestJS public API via `packages/sdk`; uses cookies/tokens according to the auth design once finalized.
+- Shares UI primitives with Desktop via `packages/ui`.
 
 ### 4.2 Desktop Client — `apps/desktop`
 
-**Status:** Planned
+**Status:** Planned (Phase 5)
 
 - Tauri 2 shell with a Rust core.
 - Responsibilities: native windowing, local file import/export, secure credential storage, local cache/offline database, and background sync.
@@ -106,7 +117,7 @@ Phase 1 will introduce workspace manifests and lint rules to enforce these rules
 
 ### 4.3 Mobile Client — `apps/mobile`
 
-**Status:** Planned
+**Status:** Planned (Phase 5)
 
 - React Native + Expo.
 - Responsibilities: learning workflows on the go, review sessions, quick capture, and notification reminders.
@@ -114,103 +125,125 @@ Phase 1 will introduce workspace manifests and lint rules to enforce these rules
 
 ### 4.4 Core API — `services/api`
 
-**Status:** Planned
+**Status:** Planned (Phase 1)
 
 - NestJS + PostgreSQL + Prisma.
-- **System of record** for users, workspaces, collections, documents, notes, learning plans, review schedules, and AI run metadata.
+- **System of record** for users, workspaces, collections, documents, notes, learning plans, review schedules, file metadata, and AI run metadata.
 - Owns public authentication and authorization.
-- Exposes `/v1` public REST endpoints and streaming endpoints for long-running AI interactions.
+- Exposes `/v1` public REST endpoints and SSE streaming endpoints for long-running AI interactions.
 - Orchestrates calls to `services/ai` with internal authentication, request tracing, and idempotency.
 - Owns database migrations through Prisma once schema work begins.
+- Owns file storage access: issues uploads/downloads and stores object metadata in PostgreSQL while binary content lives in S3-compatible storage (MinIO locally).
 
 ### 4.5 AI Service — `services/ai`
 
-**Status:** Planned
+**Status:** Planned (Phase 2)
 
-- Python + FastAPI + LangGraph.
+- Python + FastAPI + LangGraph, managed independently with uv.
 - Responsibilities:
   - document chunking and embedding pipeline;
   - retrieval orchestration across Qdrant or pgvector;
   - LangGraph agent graphs for tutoring, planning, quiz generation, and review;
   - citation assembly and prompt/response metadata.
 - Stateless HTTP service that can scale horizontally; durable run state is stored in Redis/PostgreSQL using keys scoped by `services/api`.
-- Does not store user credentials or independent account data.
+- Does not store user credentials, independent account data, or raw uploaded files.
 
 ### 4.6 Shared Packages
 
-| Package | Responsibility | Status |
-| --- | --- | --- |
-| `packages/contracts` | OpenAPI 3.1 specs, JSON Schema models, event schemas, and generated types for TypeScript and Python. | Planned |
-| `packages/sdk` | Typed fetch client, error normalization, pagination helpers, and streaming helpers for public API consumers. | Planned |
-| `packages/ui` | Design tokens, theme primitives, and accessible React components shared by Web (and Desktop webview). Mobile primitives may share tokens only. | Planned |
+| Package              | Responsibility                                                                                                                     | Status  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `packages/contracts` | OpenAPI 3.1 specs, JSON Schema models, event schemas, and generated types for TypeScript (and Pydantic mapping in Python).         | Planned |
+| `packages/sdk`       | Typed fetch client, error normalization, pagination helpers, and SSE streaming helpers for public API consumers.                   | Planned |
+| `packages/ui`        | Design tokens, theme primitives, and accessible React DOM components shared by Web and Desktop webview. Mobile shares tokens only. | Planned |
 
-## 5. Data Ownership and Storage
+## 5. Communication Patterns
 
-| Data | Owner | Store | Notes | Status |
-| --- | --- | --- | --- | --- |
-| Users, sessions, workspaces | `services/api` | PostgreSQL | Canonical records managed via Prisma. | Planned |
-| Documents and notes metadata | `services/api` | PostgreSQL | Content may be stored as structured JSON/Markdown with version fields. | Planned |
-| Learning plans & schedules | `services/api` | PostgreSQL | Includes spaced-repetition state and review history. | Planned |
-| AI run metadata | `services/api` | PostgreSQL | Maps public run IDs to internal LangGraph execution. | Planned |
-| Cached sessions, rate limits, queues | `services/api` / `services/ai` | Redis | Namespaced keys; dev data is ephemeral. | Planned |
-| Document chunks & embeddings | `services/ai` | Qdrant (default) or pgvector | Vector store choice is configurable via `RAG_VECTOR_STORE`. | Planned |
-| Agent checkpoints / transient state | `services/ai` | Redis / PostgreSQL | Scoped by workspace and run ID; retention policy to be defined. | Planned |
+| Pattern     | Use for                                                                                                                                   | Not for                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| REST (JSON) | CRUD resources, search, retrieval queries, configuration, short commands                                                                  | Bidirectional live collaboration; token streaming       |
+| SSE         | One-way server-to-client streams: agent token deltas, run status, citations, ingestion progress                                           | Binary uploads/downloads; bidirectional messaging       |
+| WebSocket   | Reserved for genuinely bidirectional, low-latency features (e.g., future collaborative editing). **Not implemented; requires a new ADR.** | Normal REST calls or one-way streams where SSE suffices |
+
+- Public clients talk only to `services/api`. Streaming events are emitted by `services/ai` over internal SSE and re-emitted by `services/api` using the same event envelope defined in [API_CONTRACT.md](API_CONTRACT.md).
+- Detailed contract, error, auth, logging, and tracing conventions are in [API_CONTRACT.md](API_CONTRACT.md), [ADR-0003](adr/ADR-0003-service-communication-and-contracts.md), and [ADR-0005](adr/ADR-0005-cross-service-conventions.md).
+
+## 6. Data Ownership and Storage
+
+| Data                                    | Owner                          | Store                                       | Notes                                                                  | Status  |
+| --------------------------------------- | ------------------------------ | ------------------------------------------- | ---------------------------------------------------------------------- | ------- |
+| Users, sessions, workspaces             | `services/api`                 | PostgreSQL                                  | Canonical records managed via Prisma.                                  | Planned |
+| Documents and notes metadata            | `services/api`                 | PostgreSQL                                  | Content may be stored as structured JSON/Markdown with version fields. | Planned |
+| Learning plans & schedules              | `services/api`                 | PostgreSQL                                  | Includes spaced-repetition state and review history.                   | Planned |
+| AI run metadata                         | `services/api`                 | PostgreSQL                                  | Maps public run IDs to internal LangGraph execution.                   | Planned |
+| Uploaded files / attachments (binaries) | `services/api`                 | MinIO locally / S3-compatible in production | Metadata rows in PostgreSQL; objects referenced by key.                | Planned |
+| Cached sessions, rate limits, queues    | `services/api` / `services/ai` | Redis                                       | Namespaced keys; dev data is ephemeral.                                | Planned |
+| Document chunks & embeddings            | `services/ai`                  | Qdrant (default) or pgvector                | Vector store choice is configurable via `RAG_VECTOR_STORE`.            | Planned |
+| Agent checkpoints / transient state     | `services/ai`                  | Redis / PostgreSQL                          | Scoped by workspace and run ID; retention policy to be defined.        | Planned |
+
+### File Storage Strategy
+
+- Binary files (uploads, attachments, exported bundles) are stored as objects in S3-compatible storage, not in PostgreSQL or Qdrant.
+- Local development uses MinIO from `infrastructure/docker/docker-compose.yml`; production is expected to use an S3-compatible service with the same `S3_*` configuration keys.
+- `services/api` owns access control and issues presigned URLs or proxies downloads; `services/ai` reads document text supplied by `services/api`, not raw user files.
+- Bucket initialization is **Planned** (not automated in Compose yet).
 
 ### Vector Store Strategy
 
 - **Qdrant (default):** dedicated collection per embedding dimension/version; supports filtering by workspace and document ID.
 - **pgvector (alternative):** keeps vectors in PostgreSQL for simpler single-database deployments; accepted as a fallback once retrieval benchmarks and migrations exist.
 
-The final selection will be recorded as an ADR during Phase 2.
+The final production default will be recorded as an ADR during Phase 2.
 
-## 6. Planned Request Flows
+## 7. Planned Request Flows
 
-### 6.1 Document Ingestion (Planned)
+### 7.1 Document Upload and Ingestion (Planned)
 
-1. Client uploads or submits content to `services/api` (`/v1/...`).
-2. `services/api` persists document metadata and content in PostgreSQL.
-3. `services/api` calls `services/ai` (`/internal/v1/rag/documents`) with an idempotency key.
+1. Client requests an upload (or submits text) through `services/api` (`/v1/...`).
+2. `services/api` stores file metadata in PostgreSQL and binary content in S3-compatible storage (MinIO locally).
+3. `services/api` extracts text or requests extraction, then calls `services/ai` (`/internal/v1/documents/index`) with an idempotency key.
 4. `services/ai` chunks, embeds, and upserts vectors into Qdrant or pgvector.
 5. Status is exposed on the document resource; failures are retryable.
 
-### 6.2 Retrieval-Augmented Answer (Planned)
+### 7.2 Retrieval-Augmented Answer (Planned)
 
 1. Client sends a question scoped to a workspace or document set to `services/api`.
 2. `services/api` authorizes access and forwards the query to `services/ai`.
 3. `services/ai` retrieves relevant chunks, assembles grounded context, and returns an answer with citations.
 4. `services/api` streams events to the client and records run metadata.
 
-### 6.3 Agent Run with Streaming (Planned)
+### 7.3 Agent Run with Streaming (Planned)
 
 1. Client creates an agent run through the public API.
 2. `services/api` calls `services/ai` to start a LangGraph run and returns a public `runId`.
-3. The client subscribes to a streaming endpoint (SSE) exposed by `services/api`.
+3. The client subscribes to an SSE endpoint exposed by `services/api`.
 4. `services/ai` emits normalized events; `services/api` enforces authorization and forwards them.
 5. Cancellation and failure states are persisted for auditability.
 
-## 7. Security and Privacy Considerations
+## 8. Security and Privacy Considerations
 
 - **Least privilege:** the AI service is internal-only in production; public traffic terminates at `services/api`.
-- **Service authentication:** internal calls require `INTERNAL_SERVICE_TOKEN` in development and a stronger mechanism (mTLS / signed service tokens) before production.
+- **Service authentication:** internal calls require `INTERNAL_SERVICE_TOKEN` in development and a stronger mechanism (short-lived signed service tokens or mTLS) before production — **Planned** Phase 6.
 - **Authorization:** every workspace-scoped query is checked in `services/api`; the AI service receives only the minimum document context required.
-- **Secrets:** `.env` files are ignored; only `.env.example` is committed.
+- **Secrets:** `.env` files are ignored; only `.env.example` is committed. Local infrastructure defaults are development-only.
 - **Prompt injection & retrieval safety:** document content is treated as untrusted input; citations and tool permissions are validated in the AI service.
-- **Data export/deletion:** workspace deletion must propagate to vector collections and cached state (Phase 6 hardening).
+- **Data export/deletion:** workspace deletion must propagate to PostgreSQL, S3 objects, vector collections, and cached state (Phase 6 hardening).
+- **Error/log hygiene:** see [ADR-0005](adr/ADR-0005-cross-service-conventions.md) for redaction and error envelope rules.
 
-## 8. Deployment Topology
+## 9. Deployment Topology
 
-| Environment | Intended Setup | Status |
-| --- | --- | --- |
-| Local development | Host processes for apps/services + Docker Compose for PostgreSQL, Redis, Qdrant. | Compose prepared; app processes Planned |
-| CI | Baseline repository check only; unit/integration pipelines added as code lands. | Baseline added |
-| Production | Containerized API/AI services, managed PostgreSQL/Redis, dedicated Qdrant or managed vector store. | Planned |
+| Environment       | Intended Setup                                                                                        | Status                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Local development | Host processes for apps/services + Docker Compose for PostgreSQL, Redis, Qdrant, MinIO.               | Compose prepared; container startup not yet verified in Phase 0.2 |
+| CI                | Root pnpm checks: skeleton, boundaries, lint, format.                                                 | Baseline added and verified locally; runs in GitHub Actions       |
+| Production        | Containerized API/AI services, managed PostgreSQL/Redis/S3, dedicated Qdrant or managed vector store. | Planned                                                           |
 
-## 9. Open Decisions
+## 10. Open Decisions
 
-| Topic | Options | Target Phase |
-| --- | --- | --- |
-| Workspace/package manager | pnpm workspaces vs. Turborepo | Phase 1 |
-| Authentication | Email magic link, OAuth, or local-first identity | Phase 1 |
-| Vector store default in production | Qdrant vs. pgvector | Phase 2 |
-| Sync protocol for Desktop/Mobile | CRDT vs. server-authoritative revisions | Phase 5 |
-| Streaming transport | SSE vs. WebSocket | Phase 3 |
+| Topic                            | Options                                                                               | Target Phase          |
+| -------------------------------- | ------------------------------------------------------------------------------------- | --------------------- |
+| Task orchestration               | pnpm scripts only vs. Turborepo                                                       | Phase 1               |
+| Authentication                   | Email magic link, OAuth, or local-first identity                                      | Phase 1               |
+| Production vector store default  | Qdrant vs. pgvector                                                                   | Phase 2               |
+| Sync protocol for Desktop/Mobile | CRDT vs. server-authoritative revisions                                               | Phase 5               |
+| WebSocket adoption               | Only if a concrete bidirectional feature (e.g., collaborative editing) is prioritized | Future (requires ADR) |
+| Production object storage        | Managed S3-compatible provider                                                        | Phase 6               |

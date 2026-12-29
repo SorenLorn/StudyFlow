@@ -1,0 +1,17 @@
+node_modules
+pnpm-lock.yaml
+.git
+dist
+build
+coverage
+.next
+.expo
+target
+.venv
+__pycache__
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.ico
+*.lock

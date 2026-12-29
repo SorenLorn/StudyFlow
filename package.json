@@ -1,0 +1,25 @@
+{
+  "name": "studyflow",
+  "version": "0.0.0",
+  "private": true,
+  "description": "StudyFlow — an open-source, cross-platform AI-powered learning workspace (monorepo root).",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.13.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "check": "node scripts/check-skeleton.mjs && node scripts/check-boundaries.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0"
+  }
+}

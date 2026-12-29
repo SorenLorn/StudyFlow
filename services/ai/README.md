@@ -1,6 +1,6 @@
 # StudyFlow AI Service (`services/ai`)
 
-> **Status:** Planned — Phase 2. This directory is a placeholder; no FastAPI project or dependencies have been initialized yet.
+> **Status:** Planned — Phase 2. This directory is a placeholder; no FastAPI project or dependencies have been initialized yet. Dependency management will use `uv` (`pyproject.toml` + committed `uv.lock`), independent of pnpm — see [ADR-0002](../../docs/adr/ADR-0002-python-dependency-management.md).
 
 ## Target Stack
 

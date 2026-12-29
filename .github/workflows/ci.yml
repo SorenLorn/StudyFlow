@@ -9,18 +9,38 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   repository-check:
-    name: Repository skeleton check
+    name: Repository checks (skeleton, boundaries, lint, format)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+          run_install: false
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
 
-      - name: Verify required directories, docs, and configuration files
-        run: node scripts/check-skeleton.mjs
+      - name: Install root tooling
+        run: pnpm install --frozen-lockfile
+
+      - name: Check repository skeleton and workspace boundaries
+        run: pnpm check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Check formatting
+        run: pnpm format:check

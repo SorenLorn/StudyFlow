@@ -4,9 +4,13 @@ name: studyflow
 # Application workspaces (apps/*, services/*) are intentionally not
 # containerized here; native Tauri and React Native toolchains run on the host.
 #
-# Usage:
+# Usage (from repository root):
 #   cp .env.example .env
 #   docker compose -f infrastructure/docker/docker-compose.yml --env-file .env up -d
+#
+# Verification status: this file has been syntax-checked (YAML) and reviewed,
+# but container startup has NOT been verified in the Phase 0.2 environment
+# because Docker was not installed there. See PHASE_0_2_REPORT.md.
 
 services:
   postgres:
@@ -18,15 +22,13 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-studyflow_dev}
       POSTGRES_DB: ${POSTGRES_DB:-studyflow}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - '${POSTGRES_PORT:-5433}:5432'
     volumes:
       - studyflow_postgres_data:/var/lib/postgresql/data
+    networks:
+      - studyflow
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-studyflow} -d ${POSTGRES_DB:-studyflow}",
-        ]
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-studyflow} -d ${POSTGRES_DB:-studyflow}']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -36,13 +38,15 @@ services:
     image: redis:7-alpine
     container_name: studyflow-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ['redis-server', '--appendonly', 'yes']
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - '${REDIS_PORT:-6379}:6379'
     volumes:
       - studyflow_redis_data:/data
+    networks:
+      - studyflow
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -52,12 +56,51 @@ services:
     container_name: studyflow-qdrant
     restart: unless-stopped
     ports:
-      - "${QDRANT_HTTP_PORT:-6333}:6333"
-      - "${QDRANT_GRPC_PORT:-6334}:6334"
+      - '${QDRANT_HTTP_PORT:-6333}:6333'
+      - '${QDRANT_GRPC_PORT:-6334}:6334'
     volumes:
       - studyflow_qdrant_data:/qdrant/storage
+    networks:
+      - studyflow
+    healthcheck:
+      # Bash /dev/tcp probe avoids relying on curl/wget inside the image.
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/6333']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  minio:
+    # MinIO-compatible community build (pgsty/minio). Official minio/minio was
+    # not resolvable from Docker Hub / quay.io during Phase 0.2 evaluation.
+    # See docs/adr/ADR-0004-local-infrastructure-and-object-storage.md.
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    container_name: studyflow-minio
+    restart: unless-stopped
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-studyflow}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-studyflow_dev_minio}
+    ports:
+      - '${MINIO_API_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - studyflow_minio_data:/data
+    networks:
+      - studyflow
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:9000/minio/health/live || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+networks:
+  studyflow:
+    driver: bridge
 
 volumes:
   studyflow_postgres_data:
   studyflow_redis_data:
   studyflow_qdrant_data:
+  studyflow_minio_data:

@@ -174,7 +174,7 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-uv.lock
+# uv.lock is intentionally committed for reproducible Python builds.
 
 # Rust / Tauri (apps/desktop)
 target/

@@ -7,6 +7,7 @@
 - NestJS + TypeScript
 - PostgreSQL + Prisma
 - Redis for caching, sessions, and queues
+- S3-compatible object storage (MinIO locally) for uploaded files and attachments; metadata stays in PostgreSQL
 - Calls `services/ai` over the internal contract in [../../docs/API_CONTRACT.md](../../docs/API_CONTRACT.md)
 
 ## Planned Responsibilities

@@ -19,17 +19,39 @@ const requiredFiles = [
   'LICENSE',
   '.gitignore',
   '.env.example',
+  'SECURITY.md',
+  'PHASE_0_2_REPORT.md',
   'docs/README.md',
   'docs/ARCHITECTURE.md',
   'docs/ROADMAP.md',
   'docs/CONTRIBUTING.md',
   'docs/API_CONTRACT.md',
   'docs/DEVELOPMENT.md',
+  'docs/adr/README.md',
+  'docs/adr/ADR-0001-monorepo-tooling-and-boundaries.md',
+  'docs/adr/ADR-0002-python-dependency-management.md',
+  'docs/adr/ADR-0003-service-communication-and-contracts.md',
+  'docs/adr/ADR-0004-local-infrastructure-and-object-storage.md',
+  'docs/adr/ADR-0005-cross-service-conventions.md',
   'infrastructure/docker/docker-compose.yml',
   'infrastructure/docker/README.md',
   '.github/workflows/ci.yml',
+  '.github/pull_request_template.md',
+  '.github/ISSUE_TEMPLATE/bug_report.md',
+  '.github/ISSUE_TEMPLATE/feature_request.md',
+  '.github/ISSUE_TEMPLATE/config.yml',
+  '.github/CODEOWNERS',
+  'package.json',
+  'pnpm-workspace.yaml',
+  'pnpm-lock.yaml',
+  'tsconfig.base.json',
+  'eslint.config.mjs',
+  '.prettierrc.json',
+  '.prettierignore',
+  '.editorconfig',
   'scripts/README.md',
   'scripts/check-skeleton.mjs',
+  'scripts/check-boundaries.mjs',
 ];
 
 const requiredDirs = [
@@ -51,12 +73,18 @@ const requiredEnvKeys = [
   'DATABASE_URL',
   'REDIS_URL',
   'QDRANT_URL',
+  'S3_ENDPOINT',
+  'S3_ACCESS_KEY',
+  'S3_SECRET_KEY',
+  'S3_BUCKET',
+  'MINIO_ROOT_USER',
+  'MINIO_ROOT_PASSWORD',
   'AI_SERVICE_URL',
   'INTERNAL_SERVICE_TOKEN',
   'NEXT_PUBLIC_API_URL',
 ];
 
-const requiredComposeServices = ['postgres:', 'redis:', 'qdrant:'];
+const requiredComposeServices = ['postgres:', 'redis:', 'qdrant:', 'minio:'];
 
 const errors = [];
 

@@ -1,56 +1,66 @@
 # API Contract — NestJS API ↔ FastAPI AI Service
 
-> **Status:** Draft v0.1 (Phase 0). These conventions are documented ahead of implementation; neither service exists yet. Both services are **Planned** for Phase 1/Phase 2.
+> **Status:** Draft v0.2 (Phase 0.2). These conventions are documented ahead of implementation; neither service exists yet. Both services are **Planned** (Phase 1/Phase 2). Related decisions: [ADR-0003](adr/ADR-0003-service-communication-and-contracts.md), [ADR-0005](adr/ADR-0005-cross-service-conventions.md).
 
-This document defines how `services/api` (NestJS) and `services/ai` (FastAPI + LangGraph) communicate. The public client API is owned by NestJS; clients never call the Python AI service directly.
+This document defines how `services/api` (NestJS) and `services/ai` (FastAPI + LangGraph) communicate, and how public clients consume the API. The public client API is owned by NestJS; clients never call the Python AI service directly.
 
 ## 1. Principles
 
 1. **Single public gateway** — `/v1/*` on NestJS is the only public HTTP surface. The FastAPI service exposes only `/internal/v1/*`.
 2. **Contract-first** — schemas live in `packages/contracts` as OpenAPI 3.1 plus JSON Schema models; generated types are consumed by TypeScript and Python.
 3. **Versioned** — public API uses `/v1`; internal API uses `/internal/v1`. Breaking changes require a new version path.
-4. **JSON by default** — UTF-8 JSON with camelCase field names for public API and camelCase for internal API as well, to minimize translation layers. Timestamps use RFC 3339 UTC strings.
-5. **Streaming** — server-sent events (SSE) with a typed event envelope for long-running AI operations.
+4. **JSON by default** — UTF-8 JSON with camelCase field names for both public and internal APIs. Timestamps use RFC 3339 UTC strings.
+5. **Transport by use case** — REST for request/response, SSE for one-way server streaming, WebSocket only for genuinely bidirectional features (see §2).
 6. **Idempotency** — mutating internal calls accept an `Idempotency-Key` header and echo it in logs/response metadata.
 7. **Traceability** — every internal request carries `X-Request-Id` and `X-Trace-Id`; NestJS generates them if absent.
 
-## 2. Transport and Authentication
+## 2. Transport Selection
 
-| Concern | Convention |
-| --- | --- |
-| Transport | HTTP/1.1 or HTTP/2 with JSON; SSE for streaming |
-| Base URL (dev) | `http://localhost:8000` (`AI_SERVICE_URL`) |
-| Authentication | `Authorization: Bearer <INTERNAL_SERVICE_TOKEN>` |
-| Network exposure | Internal-only in production (private network / service mesh) |
-| Timeouts | NestJS default: 5s connect, 30s response for non-streaming, 5m idle for SSE |
-| Retries | NestJS may retry idempotent GET/POST with backoff; streaming runs are not auto-retried after partial output |
-| Compression | gzip acceptable for non-streaming responses |
+| Pattern                   | Use for                                                                                                                                   | Avoid for                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| REST (JSON)               | CRUD resources, search, retrieval queries, configuration, short commands                                                                  | Live bidirectional collaboration; token-by-token streaming |
+| SSE (`text/event-stream`) | One-way server-to-client streaming: agent token deltas, run status, citations, ingestion progress                                         | Binary uploads/downloads; client-to-server streams         |
+| WebSocket                 | Reserved for genuinely bidirectional, low-latency features (e.g., future collaborative editing). **Not implemented; requires a new ADR.** | Normal REST calls or one-way streams where SSE suffices    |
 
-> Production should replace a static shared token with short-lived signed service tokens or mTLS. That upgrade is **Planned** (Phase 6).
+- SSE is the default streaming transport for agent runs. It is proxy-friendly, works over HTTP/1.1 and HTTP/2, and fits the one-way event model.
+- WebSocket adoption requires a concrete feature need, reconnect/backpressure design, and an ADR.
 
-## 3. Standard Headers
+## 3. Transport and Authentication
+
+| Concern                 | Convention                                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Transport               | HTTP/1.1 or HTTP/2 with JSON; SSE for streaming                                                             |
+| Internal base URL (dev) | `http://localhost:8000` (`AI_SERVICE_URL`)                                                                  |
+| Internal authentication | `Authorization: Bearer <INTERNAL_SERVICE_TOKEN>` (development); stronger service auth is Planned (Phase 6)  |
+| Public authentication   | Owned by NestJS; mechanism (session cookie vs. token) is a Phase 1 decision                                 |
+| Network exposure        | `services/ai` is internal-only in production (private network / service mesh)                               |
+| Timeouts                | NestJS default: 5s connect, 30s response for non-streaming, 5m idle for SSE                                 |
+| Retries                 | NestJS may retry idempotent GET/POST with backoff; streaming runs are not auto-retried after partial output |
+| Compression             | gzip acceptable for non-streaming responses                                                                 |
+
+## 4. Standard Headers
 
 ### Request headers (NestJS → FastAPI)
 
-| Header | Required | Description |
-| --- | --- | --- |
-| `Authorization` | Yes | `Bearer <INTERNAL_SERVICE_TOKEN>` |
-| `Content-Type` | Yes (body) | `application/json`; `multipart/form-data` for uploads if added later |
-| `X-Request-Id` | Yes | UUID for request correlation |
-| `X-Trace-Id` | No | Distributed trace identifier |
-| `Idempotency-Key` | Mutating calls | Stable key to avoid duplicate ingestion/indexing |
-| `X-Workspace-Id` | Workspace-scoped calls | Workspace identifier for scoping/logging (authorization still enforced by NestJS) |
-| `X-User-Id` | Optional | Internal user reference for audit logs, never used as sole auth |
+| Header            | Required               | Description                                                                       |
+| ----------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `Authorization`   | Yes                    | `Bearer <INTERNAL_SERVICE_TOKEN>`                                                 |
+| `Content-Type`    | Yes (body)             | `application/json`; `multipart/form-data` for uploads if added later              |
+| `X-Request-Id`    | Yes                    | UUID for request correlation                                                      |
+| `X-Trace-Id`      | No                     | Distributed trace identifier, forwarded when present                              |
+| `Idempotency-Key` | Mutating calls         | Stable key to avoid duplicate ingestion/indexing/run creation                     |
+| `X-Workspace-Id`  | Workspace-scoped calls | Workspace identifier for scoping/logging (authorization still enforced by NestJS) |
+| `X-User-Id`       | Optional               | Internal user reference for audit logs, never used as sole auth                   |
 
 ### Response headers (FastAPI → NestJS)
 
-| Header | Description |
-| --- | --- |
-| `X-Request-Id` | Echo of the incoming request ID |
-| `X-AI-Service-Version` | Service build or API version |
-| `Retry-After` | Optional, on `429`/`503` |
+| Header                 | Description                     |
+| ---------------------- | ------------------------------- |
+| `X-Request-Id`         | Echo of the incoming request ID |
+| `X-AI-Service-Version` | Service build or API version    |
+| `Retry-After`          | Optional, on `429`/`503`        |
 
-## 4. Response Envelope and Errors
+## 5. Response Envelope and Errors
 
 ### Success envelope (non-streaming)
 
@@ -64,7 +74,7 @@ This document defines how `services/api` (NestJS) and `services/ai` (FastAPI + L
 }
 ```
 
-### Error envelope
+### Unified error envelope (both services)
 
 ```json
 {
@@ -80,40 +90,53 @@ This document defines how `services/api` (NestJS) and `services/ai` (FastAPI + L
 }
 ```
 
+Rules (see [ADR-0005](adr/ADR-0005-cross-service-conventions.md)):
+
+- `code` is a stable SCREAMING_SNAKE_CASE identifier.
+- `message` is safe to show to developers; public API messages must not leak secrets, internal URLs, or stack traces.
+- `details` is optional structured context (e.g., field-level validation errors).
+- NestJS maps internal FastAPI errors into the same envelope, preserving `code`, `retryable`, and relevant `details`.
+
 ### Canonical error codes
 
-| HTTP | Code | Meaning |
-| --- | --- | --- |
-| 400 | `INVALID_ARGUMENT` | Malformed or invalid request payload |
-| 401 | `UNAUTHENTICATED` | Missing/invalid internal service token |
-| 403 | `FORBIDDEN` | Action not permitted for scope |
-| 404 | `NOT_FOUND` | Referenced resource does not exist |
-| 409 | `CONFLICT` | Version or state conflict (e.g., document changed during indexing) |
-| 422 | `VALIDATION_FAILED` | Schema validation error |
-| 429 | `RATE_LIMITED` | Provider or service quota reached |
-| 503 | `DEPENDENCY_UNAVAILABLE` | Vector DB, LLM provider, or Redis unavailable |
-| 500 | `INTERNAL_ERROR` | Unexpected server error |
+| HTTP | Code                     | Meaning                                                            |
+| ---- | ------------------------ | ------------------------------------------------------------------ |
+| 400  | `INVALID_ARGUMENT`       | Malformed or invalid request payload                               |
+| 401  | `UNAUTHENTICATED`        | Missing/invalid authentication token                               |
+| 403  | `FORBIDDEN`              | Action not permitted for scope                                     |
+| 404  | `NOT_FOUND`              | Referenced resource does not exist                                 |
+| 409  | `CONFLICT`               | Version or state conflict (e.g., document changed during indexing) |
+| 422  | `VALIDATION_FAILED`      | Schema validation error                                            |
+| 429  | `RATE_LIMITED`           | Provider or service quota reached                                  |
+| 503  | `DEPENDENCY_UNAVAILABLE` | Vector DB, object storage, LLM provider, or Redis unavailable      |
+| 500  | `INTERNAL_ERROR`         | Unexpected server error                                            |
 
-NestJS translates internal errors into its own public error format while preserving `code`, `retryable`, and relevant `details`.
+## 6. Logging and Tracing Conventions
 
-## 5. Internal Endpoints (v0.1 Draft)
+- Structured JSON logs in production; human-readable logs allowed in local development.
+- Required fields where available: `timestamp` (RFC 3339 UTC), `level`, `service` (`api` or `ai`), `requestId`, `traceId`, `route`, `status`, `durationMs`.
+- Never log secrets, tokens, full document contents, or raw prompts by default; log redacted metadata and hashes instead.
+- NestJS generates `X-Request-Id` if the client did not supply one, forwards it to FastAPI, and FastAPI echoes it in response headers and error `meta`.
+- OpenTelemetry instrumentation is **Planned** (Phase 6); until then `requestId` correlation and structured logs provide traceability.
+
+## 7. Internal Endpoints (v0.2 Draft)
 
 All endpoints below are **Planned**. Paths are illustrative drafts and will be finalized when `packages/contracts` is created.
 
-### 5.1 Health
+### 7.1 Health
 
-| Method | Path | Request | Response |
-| --- | --- | --- | --- |
-| `GET` | `/internal/v1/health/live` | — | `{ "status": "ok" }` |
-| `GET` | `/internal/v1/health/ready` | — | `{ "status": "ok", "dependencies": { "qdrant": "ok", "redis": "ok" } }` |
+| Method | Path                        | Request | Response                                                                |
+| ------ | --------------------------- | ------- | ----------------------------------------------------------------------- |
+| `GET`  | `/internal/v1/health/live`  | —       | `{ "status": "ok" }`                                                    |
+| `GET`  | `/internal/v1/health/ready` | —       | `{ "status": "ok", "dependencies": { "qdrant": "ok", "redis": "ok" } }` |
 
-### 5.2 Documents and Ingestion
+### 7.2 Documents and Ingestion
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/internal/v1/documents/index` | Index or re-index a document (idempotent) |
-| `DELETE` | `/internal/v1/documents/{documentId}/index` | Remove all chunks/vectors for a document |
-| `GET` | `/internal/v1/documents/{documentId}/index/status` | Query indexing state |
+| Method   | Path                                               | Purpose                                   |
+| -------- | -------------------------------------------------- | ----------------------------------------- |
+| `POST`   | `/internal/v1/documents/index`                     | Index or re-index a document (idempotent) |
+| `DELETE` | `/internal/v1/documents/{documentId}/index`        | Remove all chunks/vectors for a document  |
+| `GET`    | `/internal/v1/documents/{documentId}/index/status` | Query indexing state                      |
 
 Draft index request:
 
@@ -150,10 +173,10 @@ Draft index response:
 }
 ```
 
-### 5.3 Retrieval
+### 7.3 Retrieval
 
-| Method | Path | Purpose |
-| --- | --- | --- |
+| Method | Path                        | Purpose                            |
+| ------ | --------------------------- | ---------------------------------- |
 | `POST` | `/internal/v1/rag/retrieve` | Retrieve scored chunks for a query |
 
 Draft request:
@@ -196,14 +219,14 @@ Draft response:
 }
 ```
 
-### 5.4 Agent Runs and Streaming
+### 7.4 Agent Runs and Streaming
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/internal/v1/agents/runs` | Start a LangGraph run |
-| `GET` | `/internal/v1/agents/runs/{runId}/stream` | Stream run events via SSE |
-| `POST` | `/internal/v1/agents/runs/{runId}/cancel` | Request cancellation |
-| `GET` | `/internal/v1/agents/runs/{runId}` | Get final status and summary |
+| Method | Path                                      | Purpose                      |
+| ------ | ----------------------------------------- | ---------------------------- |
+| `POST` | `/internal/v1/agents/runs`                | Start a LangGraph run        |
+| `GET`  | `/internal/v1/agents/runs/{runId}/stream` | Stream run events via SSE    |
+| `POST` | `/internal/v1/agents/runs/{runId}/cancel` | Request cancellation         |
+| `GET`  | `/internal/v1/agents/runs/{runId}`        | Get final status and summary |
 
 Draft start-run request:
 
@@ -226,19 +249,19 @@ Draft start-run request:
 
 `runId` is generated by NestJS and passed in so both services can correlate records without a round trip.
 
-## 6. SSE Event Contract
+## 8. SSE Event Contract
 
-Event stream uses standard SSE frames with a JSON `data` payload. Event names are:
+The event stream uses standard SSE frames with a JSON `data` payload. Event names are:
 
-| Event name | When | Key fields |
-| --- | --- | --- |
-| `run.started` | Run accepted | `runId`, `agent`, `startedAt` |
-| `message.delta` | Incremental assistant text | `runId`, `textDelta` |
-| `tool.call` / `tool.result` | Agent tool activity (Planned details) | `runId`, `tool`, `status` |
-| `citation` | Retrieval citation emitted | `runId`, `documentId`, `chunkId`, `title`, `ordinal` |
-| `run.completed` | Successful end | `runId`, `status`, `usage`, `finishedAt` |
-| `run.failed` | Terminal failure | `runId`, `error` |
-| `run.cancelled` | Cancelled by user | `runId`, `finishedAt` |
+| Event name                  | When                                  | Key fields                                           |
+| --------------------------- | ------------------------------------- | ---------------------------------------------------- |
+| `run.started`               | Run accepted                          | `runId`, `agent`, `startedAt`                        |
+| `message.delta`             | Incremental assistant text            | `runId`, `textDelta`                                 |
+| `tool.call` / `tool.result` | Agent tool activity (Planned details) | `runId`, `tool`, `status`                            |
+| `citation`                  | Retrieval citation emitted            | `runId`, `documentId`, `chunkId`, `title`, `ordinal` |
+| `run.completed`             | Successful end                        | `runId`, `status`, `usage`, `finishedAt`             |
+| `run.failed`                | Terminal failure                      | `runId`, `error`                                     |
+| `run.cancelled`             | Cancelled by user                     | `runId`, `finishedAt`                                |
 
 Example frames:
 
@@ -260,15 +283,25 @@ Rules:
 - SSE keep-alive comments (`: ping`) may be sent every 15 seconds.
 - NestJS re-emits events to the public client under `/v1/...` preserving event names and payloads, adding public authorization and redaction if needed.
 
-## 7. Idempotency and Concurrency
+## 9. Object Storage (Public API — Planned)
+
+Binary files are stored in S3-compatible storage (MinIO locally), not in PostgreSQL or Qdrant. The concrete public endpoints are **Planned** for Phase 2; the intended flow is:
+
+1. Client requests an upload slot from `services/api` (returns a presigned PUT URL and object key, or accepts a direct upload depending on final design).
+2. Client uploads the object directly to S3-compatible storage.
+3. Client notifies `services/api` to finalize metadata in PostgreSQL and trigger extraction/indexing.
+4. Downloads use short-lived presigned GET URLs or an authenticated proxy; authorization is always enforced by `services/api`.
+
+## 10. OpenAPI and TypeScript Type Generation (Planned Phase 1)
+
+- Canonical specs live in `packages/contracts/openapi/*.yaml` (public API and internal AI API) with shared models in `packages/contracts/schemas/*.json`.
+- TypeScript types are generated from the OpenAPI specs using `openapi-typescript` into `packages/contracts/src/generated/`. Generated files are build artifacts and must not be hand-edited.
+- `packages/sdk` imports generated types and exposes a typed fetch client plus SSE streaming helpers.
+- Python models in `services/ai` mirror the same schemas with Pydantic; contract tests validate request/response fixtures in both services.
+- Schema governance: any contract change updates this document, the schema files, and tests in both services. Automated compatibility checks in CI are **Planned**.
+
+## 11. Idempotency and Concurrency
 
 - `POST /internal/v1/documents/index` and `POST /internal/v1/agents/runs` require `Idempotency-Key`; repeating the same key returns the original result or current run handle.
 - Document indexing is version-aware: a request for an older `version` than the already indexed version returns `409 CONFLICT`.
 - Deleting a document index while an indexing job is in flight should result in eventual removal; implementation details are Planned.
-
-## 8. Schema Governance
-
-- Canonical schemas live in `packages/contracts` (`openapi/*.yaml`, `schemas/*.json`) once Phase 1 starts.
-- Generated TypeScript types and Python models are build artifacts; do not hand-edit generated files.
-- Any contract change requires updating this document, the schema files, and tests in both services.
-- Contract compatibility check in CI is **Planned** (Phase 1/2).

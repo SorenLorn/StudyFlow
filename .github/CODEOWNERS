@@ -1,0 +1,18 @@
+# StudyFlow CODEOWNERS
+#
+# STATUS: DRAFT — intentionally left without active ownership rules until both
+# maintainer GitHub accounts are confirmed and agreed upon by the maintainers.
+# See docs/CONTRIBUTING.md (two-maintainer cross-review model).
+#
+# When both accounts are confirmed, replace the example below with real GitHub
+# usernames and uncomment the rules. Do NOT guess or invent usernames.
+#
+# Example format:
+#
+# *                       @maintainer-a @maintainer-b
+# /docs/                  @maintainer-a
+# /services/api/          @maintainer-a
+# /services/ai/           @maintainer-b
+# /packages/contracts/    @maintainer-a @maintainer-b
+# /.github/               @maintainer-a @maintainer-b
+# /infrastructure/        @maintainer-b

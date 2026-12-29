@@ -1,6 +1,6 @@
 # StudyFlow Desktop (`apps/desktop`)
 
-> **Status:** Planned — Phase 4. This directory is a placeholder; no Tauri or Rust project has been initialized yet.
+> **Status:** Planned — Phase 5. This directory is a placeholder; no Tauri or Rust project has been initialized yet.
 
 ## Target Stack
 
@@ -16,4 +16,4 @@
 - Local cache and offline-capable note editing
 - Background sync with conflict resolution
 
-Native Tauri/Rust toolchains run on the host and are intentionally not containerized. Setup instructions will be added in [../../docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md) when Phase 4 begins.
+Native Tauri/Rust toolchains run on the host and are intentionally not containerized. Setup instructions will be added in [../../docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md) when Phase 5 begins.

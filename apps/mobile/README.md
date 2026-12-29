@@ -1,6 +1,6 @@
 # StudyFlow Mobile (`apps/mobile`)
 
-> **Status:** Planned — Phase 4. This directory is a placeholder; no Expo or React Native project has been initialized yet.
+> **Status:** Planned — Phase 5. This directory is a placeholder; no Expo or React Native project has been initialized yet.
 
 ## Target Stack
 
@@ -14,4 +14,4 @@
 - Lightweight AI tutor chat
 - Offline-aware storage and sync
 
-Native mobile toolchains (Android SDK / Xcode) run on the host and are intentionally not containerized. Setup instructions will be added in [../../docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md) when Phase 4 begins.
+Native mobile toolchains (Android SDK / Xcode) run on the host and are intentionally not containerized. Setup instructions will be added in [../../docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md) when Phase 5 begins.
