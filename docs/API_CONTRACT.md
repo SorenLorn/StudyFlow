@@ -1,6 +1,6 @@
 # API Contract — NestJS API ↔ FastAPI AI Service
 
-> **Status:** Draft v0.2 (Phase 0.2). These conventions are documented ahead of implementation; neither service exists yet. Both services are **Planned** (Phase 1/Phase 2). Related decisions: [ADR-0003](adr/ADR-0003-service-communication-and-contracts.md), [ADR-0005](adr/ADR-0005-cross-service-conventions.md).
+> **Status:** Updated for Phase 1. The public `/v1` endpoints (health, auth, workspaces, collections, notes) are specified in [`packages/contracts/openapi/public.v1.yaml`](../packages/contracts/openapi/public.v1.yaml) and implemented in `services/api`. The internal `/internal/v1` AI endpoints described below remain **Planned** (Phase 2) — `services/ai` does not exist yet. Related decisions: [ADR-0003](adr/ADR-0003-service-communication-and-contracts.md), [ADR-0005](adr/ADR-0005-cross-service-conventions.md), [ADR-0006](adr/ADR-0006-auth-and-session-strategy.md).
 
 This document defines how `services/api` (NestJS) and `services/ai` (FastAPI + LangGraph) communicate, and how public clients consume the API. The public client API is owned by NestJS; clients never call the Python AI service directly.
 
@@ -292,9 +292,9 @@ Binary files are stored in S3-compatible storage (MinIO locally), not in Postgre
 3. Client notifies `services/api` to finalize metadata in PostgreSQL and trigger extraction/indexing.
 4. Downloads use short-lived presigned GET URLs or an authenticated proxy; authorization is always enforced by `services/api`.
 
-## 10. OpenAPI and TypeScript Type Generation (Planned Phase 1)
+## 10. OpenAPI and TypeScript Type Generation (Implemented for public API in Phase 1)
 
-- Canonical specs live in `packages/contracts/openapi/*.yaml` (public API and internal AI API) with shared models in `packages/contracts/schemas/*.json`.
+- Canonical specs live in `packages/contracts/openapi/*.yaml`. The public API spec is `packages/contracts/openapi/public.v1.yaml` (implemented in Phase 1); the internal AI API spec is Planned (Phase 2).
 - TypeScript types are generated from the OpenAPI specs using `openapi-typescript` into `packages/contracts/src/generated/`. Generated files are build artifacts and must not be hand-edited.
 - `packages/sdk` imports generated types and exposes a typed fetch client plus SSE streaming helpers.
 - Python models in `services/ai` mirror the same schemas with Pydantic; contract tests validate request/response fixtures in both services.

@@ -1,19 +1,19 @@
 # Development Guide
 
-> **Status:** Phase 0.2 (Engineering Infrastructure & Architecture Readiness). The application workspaces are **not bootstrapped yet**; commands below install root tooling, run repository checks, or start infrastructure services. Application startup commands will be added as each phase lands.
+> **Status:** Phase 1 (Workspace Foundation and Web MVP). `services/api` and `apps/web` are bootstrapped and runnable locally; shared packages live in `packages/*`. `services/ai`, `apps/desktop`, and `apps/mobile` are still planned.
 
 ## 1. Prerequisites
 
-| Tool                               | Version                                      | Used for                                       | Status                                                                                   |
-| ---------------------------------- | -------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Git                                | 2.40+                                        | Version control                                | Required now                                                                             |
-| Node.js                            | `>=22.13.0`                                  | Root tooling and JS/TS workspaces              | Required now                                                                             |
-| pnpm                               | `>=10` (pinned `10.34.10` in `package.json`) | JS/TS workspace manager                        | Required now                                                                             |
-| Docker Engine / Docker Desktop     | Compose v2                                   | PostgreSQL, Redis, Qdrant, MinIO               | Required for infrastructure; **not installed in the Phase 0.2 verification environment** |
-| Python                             | 3.12+                                        | `services/ai` (planned)                        | Phase 2                                                                                  |
-| uv                                 | latest                                       | Python dependency management for `services/ai` | Phase 2; **not installed/verified in Phase 0.2**                                         |
-| Rust (stable) + platform toolchain | latest stable                                | `apps/desktop` (planned)                       | Phase 5                                                                                  |
-| Android Studio / Xcode             | current                                      | `apps/mobile` (planned)                        | Phase 5                                                                                  |
+| Tool                               | Version                                      | Used for                                       | Status                                             |
+| ---------------------------------- | -------------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
+| Git                                | 2.40+                                        | Version control                                | Required now                                       |
+| Node.js                            | `>=22.13.0`                                  | Root tooling and JS/TS workspaces              | Required now                                       |
+| pnpm                               | `>=10` (pinned `10.34.10` in `package.json`) | JS/TS workspace manager                        | Required now                                       |
+| Docker Engine / Docker Desktop     | Compose v2                                   | PostgreSQL, Redis, Qdrant, MinIO               | Required; stack verified healthy locally (Phase 1) |
+| Python                             | 3.12+                                        | `services/ai` (planned)                        | Phase 2                                            |
+| uv                                 | latest                                       | Python dependency management for `services/ai` | Phase 2; **not installed/verified in Phase 0.2**   |
+| Rust (stable) + platform toolchain | latest stable                                | `apps/desktop` (planned)                       | Phase 5                                            |
+| Android Studio / Xcode             | current                                      | `apps/mobile` (planned)                        | Phase 5                                            |
 
 ## 2. Clone and Install Root Tooling
 
@@ -66,10 +66,10 @@ Port notes:
 
 ```bash
 # Validate Compose configuration
-docker compose -f infrastructure/docker/docker-compose.yml --env-file .env config
+docker compose -f infrastructure/docker/docker-compose.yml config
 
 # Start infrastructure in the background
-docker compose -f infrastructure/docker/docker-compose.yml --env-file .env up -d
+docker compose -f infrastructure/docker/docker-compose.yml up -d
 
 # Check container health
 docker compose -f infrastructure/docker/docker-compose.yml ps
@@ -92,7 +92,7 @@ Quick connectivity checks once running:
 - Qdrant: open `http://localhost:6333/dashboard` or request `http://localhost:6333/readyz`
 - MinIO: console at `http://localhost:9001`, health at `http://localhost:9000/minio/health/live`
 
-> **Verification status:** In Phase 0.2 the Compose file was YAML-syntax-checked, but Docker was not installed in the environment. Container startup, image pulls, and health checks are **not yet verified**; see [PHASE_0_2_REPORT.md](../PHASE_0_2_REPORT.md). MinIO bucket creation is not automated in Compose yet.
+> **Verification status:** Verified locally in Phase 1 — images pulled, all four containers started and reported `healthy`, and PostgreSQL/pgvector, Redis, Qdrant, and MinIO connectivity was confirmed. Compose defaults match `.env.example`, so `--env-file .env` is optional when no `.env` exists. MinIO bucket creation is not automated in Compose yet.
 
 ## 5. Python Service Tooling (Planned Phase 2)
 
@@ -109,19 +109,38 @@ uv run pytest
 
 Do not add Python dependencies to `package.json` or run `pip install` inside the repository root. If `uv` is unavailable on a machine, use a local venv as a temporary fallback for debugging only; CI will use `uv sync --frozen`.
 
-## 6. Planned Application Startup
+## 6. Application Startup (Phase 1 — verified locally)
 
-The following are the **target** development commands. They will be verified and updated in [ROADMAP.md](ROADMAP.md) as workspaces are introduced.
+Phase 1 runnable workspaces and their verified commands:
 
-| Workspace                | Target command                                     | Planned phase |
-| ------------------------ | -------------------------------------------------- | ------------- |
-| `services/api` (NestJS)  | `pnpm --filter @studyflow/api start:dev`           | Phase 1       |
-| `apps/web` (Next.js)     | `pnpm --filter @studyflow/web dev`                 | Phase 1       |
-| `packages/contracts`     | `pnpm --filter @studyflow/contracts build`         | Phase 1       |
-| `packages/sdk`           | `pnpm --filter @studyflow/sdk build`               | Phase 1       |
-| `services/ai` (FastAPI)  | `uv run uvicorn app.main:app --reload --port 8000` | Phase 2       |
-| `apps/desktop` (Tauri 2) | `pnpm --filter @studyflow/desktop tauri dev`       | Phase 5       |
-| `apps/mobile` (Expo)     | `pnpm --filter @studyflow/mobile start`            | Phase 5       |
+```bash
+# One-time: install workspace dependencies and build shared packages
+pnpm install
+pnpm run build:packages
+
+# Apply Prisma migrations to the local PostgreSQL (host port 5433; defaults
+# match .env.example, so no .env file is required for local development)
+pnpm --filter @studyflow/api exec prisma migrate deploy
+
+# Run the API (http://localhost:3001/v1) and the web client (http://localhost:3000)
+pnpm dev:api
+pnpm dev:web
+```
+
+| Workspace                | Command                                            | Status                                                     |
+| ------------------------ | -------------------------------------------------- | ---------------------------------------------------------- |
+| `packages/contracts`     | `pnpm --filter @studyflow/contracts build`         | Phase 1 — implemented                                      |
+| `packages/sdk`           | `pnpm --filter @studyflow/sdk build`               | Phase 1 — implemented                                      |
+| `packages/ui`            | `pnpm --filter @studyflow/ui build`                | Phase 1 — implemented                                      |
+| `services/api` (NestJS)  | `pnpm --filter @studyflow/api start:dev`           | Phase 1 — implemented                                      |
+| `apps/web` (Next.js)     | `pnpm --filter @studyflow/web dev`                 | Phase 1 — implemented                                      |
+| API unit tests           | `pnpm --filter @studyflow/api test`                | Phase 1 — verified (12)                                    |
+| API e2e tests            | `pnpm --filter @studyflow/api test:e2e`            | Phase 1 — verified (15); creates/migrates `studyflow_test` |
+| `services/ai` (FastAPI)  | `uv run uvicorn app.main:app --reload --port 8000` | Phase 2 — planned                                          |
+| `apps/desktop` (Tauri 2) | `pnpm --filter @studyflow/desktop tauri dev`       | Phase 5 — planned                                          |
+| `apps/mobile` (Expo)     | `pnpm --filter @studyflow/mobile start`            | Phase 5 — planned                                          |
+
+Authentication uses an `HttpOnly` session cookie or `Authorization: Bearer <token>` (ADR-0006). `NEXT_PUBLIC_API_URL` overrides the API origin used by the web client (default `http://localhost:3001`).
 
 Port allocation (defaults in `.env.example`):
 
@@ -164,18 +183,21 @@ Baseline workflow: `.github/workflows/ci.yml`
 - Runs `pnpm check`, `pnpm lint`, and `pnpm format:check`.
 - No database services or application builds yet.
 
-Additional workflows (unit/integration tests, contract checks, Docker image builds, Python checks with uv) are **Planned** and should be introduced only with verified commands.
+Additional workflows (API unit/integration tests with a PostgreSQL service container, contract checks, Docker image builds, Python checks with uv) are **Planned** and require a CI workflow change. API tests already pass locally (`pnpm test:api`).
 
 ## 9. Troubleshooting
 
-| Symptom                                | Likely cause                                     | Action                                                                              |
-| -------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `port is already allocated`            | Another local service uses the port              | Override the matching `*_PORT` in `.env` and restart Compose.                       |
-| `Cannot connect to the Docker daemon`  | Docker Desktop/Engine not running                | Start Docker and re-run the command.                                                |
-| Qdrant unhealthy on first start        | Startup period or network probe issue            | Check `docker compose logs qdrant`; health check uses Bash `/dev/tcp` to port 6333. |
-| MinIO image pull fails                 | Registry restrictions or image availability      | Try an alternate MinIO-compatible tag/mirror and record the decision in an ADR.     |
-| Script says missing file/dir           | Incomplete checkout or accidental deletion       | Re-clone or restore files; do not bypass the check.                                 |
-| `pnpm install --frozen-lockfile` fails | `pnpm-lock.yaml` out of sync with `package.json` | Run `pnpm install` locally and commit the updated lockfile.                         |
+| Symptom                                | Likely cause                                     | Action                                                                                                                                                        |
+| -------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `port is already allocated`            | Another local service uses the port              | Override the matching `*_PORT` in `.env` and restart Compose.                                                                                                 |
+| `Cannot connect to the Docker daemon`  | Docker Desktop/Engine not running                | Start Docker and re-run the command.                                                                                                                          |
+| Qdrant unhealthy on first start        | Startup period or network probe issue            | Check `docker compose logs qdrant`; health check uses Bash `/dev/tcp` to port 6333.                                                                           |
+| MinIO image pull fails                 | Registry restrictions or image availability      | Try an alternate MinIO-compatible tag/mirror and record the decision in an ADR.                                                                               |
+| Script says missing file/dir           | Incomplete checkout or accidental deletion       | Re-clone or restore files; do not bypass the check.                                                                                                           |
+| `pnpm install --frozen-lockfile` fails | `pnpm-lock.yaml` out of sync with `package.json` | Run `pnpm install` locally and commit the updated lockfile.                                                                                                   |
+| Prisma engine download stalls          | `binaries.prisma.sh` is slow/blocked             | Set `PRISMA_ENGINES_MIRROR=https://registry.npmmirror.com/-/binary/prisma` (or another mirror) before `pnpm install`.                                         |
+| Prisma client not generated            | Build scripts skipped by pnpm                    | Root `package.json` allows `@prisma/client`, `@prisma/engines`, `prisma` in `pnpm.onlyBuiltDependencies`; run `pnpm --filter @studyflow/api prisma:generate`. |
+| API cannot connect to PostgreSQL       | Infrastructure not started or wrong port         | Start Compose; default URL is `postgresql://studyflow:studyflow_dev@localhost:5433/studyflow`.                                                                |
 
 ## 10. Environment Notes
 

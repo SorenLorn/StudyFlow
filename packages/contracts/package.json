@@ -1,0 +1,26 @@
+{
+  "name": "@studyflow/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared API contracts for StudyFlow: OpenAPI 3.1 specs, generated TypeScript types, and error envelope definitions.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "openapi"
+  ],
+  "scripts": {
+    "generate": "openapi-typescript openapi/public.v1.yaml -o src/generated/public.ts",
+    "build": "pnpm run generate && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
+  }
+}

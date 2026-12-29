@@ -1,21 +1,41 @@
 # StudyFlow Core API (`services/api`)
 
-> **Status:** Planned — Phase 1. This directory is a placeholder; no NestJS project or dependencies have been initialized yet.
+> **Status:** Implemented (Phase 1) — NestJS API with PostgreSQL/Prisma, authentication, workspaces, collections, and notes.
 
-## Target Stack
+## Stack
 
-- NestJS + TypeScript
-- PostgreSQL + Prisma
-- Redis for caching, sessions, and queues
-- S3-compatible object storage (MinIO locally) for uploaded files and attachments; metadata stays in PostgreSQL
-- Calls `services/ai` over the internal contract in [../../docs/API_CONTRACT.md](../../docs/API_CONTRACT.md)
+- NestJS 11 + TypeScript (Express adapter, `/v1` global prefix)
+- PostgreSQL + Prisma 6 (migrations in `prisma/migrations/`)
+- Cookie/bearer session auth with Node `scrypt` password hashing (ADR-0006)
+- Shared contracts from `@studyflow/contracts`
 
-## Planned Responsibilities
+## Implemented surface (Phase 1)
 
-- Public `/v1` REST and streaming API
-- Authentication, authorization, and workspace membership enforcement
-- System-of-record persistence: users, workspaces, collections, documents, notes, learning plans, review schedules, AI run metadata
-- Orchestration and validation of internal AI service calls
-- Database migrations and schema ownership via Prisma
+- `GET /v1/health/live`, `GET /v1/health/ready`
+- `POST /v1/auth/register`, `POST /v1/auth/login`, `POST /v1/auth/logout`, `GET /v1/auth/me`
+- `GET|POST /v1/workspaces`, `GET|PATCH|DELETE /v1/workspaces/:workspaceId`, `GET .../members`
+- `GET|POST .../collections`, `PATCH|DELETE .../collections/:collectionId`
+- `GET|POST .../notes`, `GET|PATCH|DELETE .../notes/:noteId` (optimistic concurrency via `version`)
+- Unified `{ data, meta }` success envelope, `{ error, meta }` error envelope, `X-Request-Id` propagation, structured access logs, validation errors as `422 VALIDATION_FAILED`.
 
-Bootstrap instructions will be added when Phase 1 begins.
+The `documents` table exists in the Prisma schema for Phase 2 (file upload / ingestion); no document endpoints exist yet.
+
+## Commands
+
+```bash
+# Apply migrations to the local database (defaults to localhost:5433/studyflow)
+pnpm --filter @studyflow/api exec prisma migrate deploy
+
+pnpm --filter @studyflow/api start:dev   # http://localhost:3001/v1
+pnpm --filter @studyflow/api build
+pnpm --filter @studyflow/api test        # unit tests
+pnpm --filter @studyflow/api test:e2e    # creates studyflow_test DB, applies migrations, runs e2e
+```
+
+Configuration comes from environment variables (see `.env.example`); development defaults in `src/config/app-config.ts` work without a `.env` file.
+
+## Planned
+
+- Object storage uploads/downloads, document ingestion orchestration (Phase 2)
+- Redis-backed queues/rate limits, AI service client + SSE relay (Phase 2–3)
+- Learning plans, review schedules, sync APIs (Phase 4–5)
